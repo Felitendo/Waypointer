@@ -1,6 +1,6 @@
 //! Small line icons, drawn in the colour they are given.
 
-use rune::{Color, El, Icon, el, icon};
+use rune::{Color, El, Icon, icon};
 
 pub static SPEAKER_ON_ICON: Icon = Icon {
     name: "wp-speaker-on",
@@ -57,11 +57,6 @@ pub static PLUS: Icon = Icon {
     view: 24.0,
     body: r#"<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>"#,
 };
-static RAINBOW: Icon = Icon {
-    name: "wp-rainbow",
-    view: 24.0,
-    body: r##"<path d="M12 12L12 0A12 12 0 0 1 22.39 6z" fill="#ff3b30"/><path d="M12 12L22.39 6A12 12 0 0 1 22.39 18z" fill="#ff9500"/><path d="M12 12L22.39 18A12 12 0 0 1 12 24z" fill="#ffcc00"/><path d="M12 12L12 24A12 12 0 0 1 1.61 18z" fill="#34c759"/><path d="M12 12L1.61 18A12 12 0 0 1 1.61 6z" fill="#007aff"/><path d="M12 12L1.61 6A12 12 0 0 1 12 0z" fill="#af52de"/>"##,
-};
 
 pub fn speaker(on: bool, size: f32, color: Color) -> El {
     icon(if on { &SPEAKER_ON_ICON } else { &SPEAKER_OFF }, size).color(color)
@@ -80,9 +75,4 @@ pub fn slash(size: f32, color: Color) -> El {
 
 pub fn close(size: f32, color: Color) -> El {
     icon(&CLOSE, size).color(color)
-}
-
-/// "Match the pointer": a little colour wheel.
-pub fn rainbow(size: f32) -> El {
-    el().size(size, size).clip_rounded(size / 2.0).child(icon(&RAINBOW, size))
 }

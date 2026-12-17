@@ -87,7 +87,6 @@
  "Make one": "Bir tane yap",
  "Make your own hand": "Kendi elini yap",
  "Marble": "Mermer",
- "Match the pointer": "İşaretçiyle aynı",
  "Mech": "Mekanik",
  "Midnight": "Gece yarısı",
  "Mint": "Nane",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "{} öğesini çubuğa ekle",
  "Its own colour": "Kendi rengi",
  "Ring where you click": "Tıklayınca halka",
- "A ring spreads where you click or start a line.": "Tıkladığın ya da çizgiye başladığın yerde bir halka yayılır."
+ "A ring spreads where you click or start a line.": "Tıkladığın ya da çizgiye başladığın yerde bir halka yayılır.",
+ "Each pointer has its own. This is for: {}": "Her işaretçinin kendi rengi var. Bu şunun için: {}"
 }

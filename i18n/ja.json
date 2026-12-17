@@ -87,7 +87,6 @@
  "Make one": "作る",
  "Make your own hand": "自分の手を作る",
  "Marble": "大理石",
- "Match the pointer": "ポインターと同じ",
  "Mech": "メカ",
  "Midnight": "真夜中",
  "Mint": "ミント",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "{} をツールバーに追加",
  "Its own colour": "元の色",
  "Ring where you click": "クリックの波紋",
- "A ring spreads where you click or start a line.": "クリックした所や線を描き始めた所に波紋が広がります。"
+ "A ring spreads where you click or start a line.": "クリックした所や線を描き始めた所に波紋が広がります。",
+ "Each pointer has its own. This is for: {}": "色はポインターごとに決まります。これは次の色です: {}"
 }

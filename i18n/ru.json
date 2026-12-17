@@ -87,7 +87,6 @@
  "Make one": "Создать",
  "Make your own hand": "Создай свою руку",
  "Marble": "Мрамор",
- "Match the pointer": "Как указатель",
  "Mech": "Мех",
  "Midnight": "Полночь",
  "Mint": "Мята",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "Добавить {} на панель",
  "Its own colour": "Свой цвет",
  "Ring where you click": "Кольцо при нажатии",
- "A ring spreads where you click or start a line.": "Там, где ты нажимаешь или начинаешь линию, расходится кольцо."
+ "A ring spreads where you click or start a line.": "Там, где ты нажимаешь или начинаешь линию, расходится кольцо.",
+ "Each pointer has its own. This is for: {}": "У каждого указателя свой цвет. Этот для: {}"
 }

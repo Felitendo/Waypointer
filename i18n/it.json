@@ -87,7 +87,6 @@
  "Make one": "Creane una",
  "Make your own hand": "Crea la tua mano",
  "Marble": "Marmo",
- "Match the pointer": "Come il puntatore",
  "Mech": "Mecha",
  "Midnight": "Mezzanotte",
  "Mint": "Menta",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "Aggiungi {} alla barra",
  "Its own colour": "Il suo colore",
  "Ring where you click": "Anello al clic",
- "A ring spreads where you click or start a line.": "Un anello si allarga dove clicchi o inizi una linea."
+ "A ring spreads where you click or start a line.": "Un anello si allarga dove clicchi o inizi una linea.",
+ "Each pointer has its own. This is for: {}": "Ogni puntatore ha il suo. Questo è per: {}"
 }

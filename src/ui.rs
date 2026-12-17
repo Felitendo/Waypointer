@@ -132,7 +132,7 @@ fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
         Page::General => general(p, s, &st),
         Page::Pointers => pointers(p, s, &st),
         Page::Appearance => appearance(p, s, &st),
-        Page::Drawing => drawing(p, &st),
+        Page::Drawing => drawing(p, s, &st),
         Page::Sound => sound(p, &st),
         Page::About => about(p),
         Page::MakeHand => make_hand(p, s),
@@ -459,22 +459,27 @@ fn pinned_id(s: &Ui, i: usize) -> String {
     s.hub.pinned().get(i).cloned().unwrap_or_default()
 }
 
-/// Under a clicked pointer: the colour it draws in, and whether it is in the toolbar.
-fn ink_popover(p: Paint, s: &Ui, id: &str) -> El {
-    let picked = s.hub.with_settings(|st| st.inks.get(id).copied());
+/// The colours pointer `id` can draw in: its own, then the others.
+fn ink_dots(p: Paint, s: &Ui, id: &str) -> El {
+    let picked = s.hub.picked_ink(id);
     let mut dots = row().key("pointer-inks").gap(4.0).center_y()
         .child(swatch(p, id, "own", s.hub.own_ink(id), tr("Its own colour"), picked.is_none(), None))
         .child(el().size(p.hair, 20.0).mx(4.0).fill(p.t.separator));
-    for (cid, title, rgb) in INKS.iter().filter(|i| i.0 != "match") {
+    for (cid, title, rgb) in INKS {
         dots = dots.child(swatch(p, id, cid, *rgb, tr(title), picked == Some(*rgb), Some(*rgb)));
     }
+    dots
+}
+
+/// Under a clicked pointer: the colour it draws in, and whether it is in the toolbar.
+fn ink_popover(p: Paint, s: &Ui, id: &str) -> El {
     let name = s.hub.title(id);
     let label = if s.hub.pinned().iter().any(|x| x == id) { trf("Take {} out of the toolbar", &[&name]) } else { trf("Add {} to the toolbar", &[&name]) };
     let take = id.to_string();
     col().key("ink-popover").padding(12.0).gap(12.0).radius(radius::LG).fill(p.t.card).border(p.hair, p.t.card_border)
         .shadow(8.0, 24.0, p.t.shadow).transition(Transition::scale(0.96).combined(Transition::opacity()))
         .child(text(name).font(type_::TITLE).color(p.t.text))
-        .child(dots)
+        .child(ink_dots(p, s, id))
         .child(button(p, "ink-popover-pin", &label, false).on_press(move |s: &mut Ui| {
             pin(s, &take);
             s.ink_for = None;
@@ -876,26 +881,13 @@ fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
 
 // --- Drawing --------------------------------------------------------------------------------
 
-fn drawing(p: Paint, st: &settings::Settings) -> El {
-    let (d, gap) = (26.0, 12.0);
-    let ring = d + 8.0;
-    let current = INKS.iter().position(|i| i.0 == st.ink).unwrap_or(0);
-    let mut swatches = row().key("inks").gap(gap).motion(motion::SNAPPY)
-        .child(el().key("ink-ring").size(ring, ring).absolute(current as f32 * (d + gap) - (ring - d) / 2.0, -(ring - d) / 2.0)
-            .radius(ring / 2.0).border(2.0, p.accent).lead(Spring::new(0.22, 0.0), Spring::new(0.3, 0.0)).a11y_hidden());
-    for (i, (id, title, rgb)) in INKS.iter().enumerate() {
-        let dot = if *id == "match" { icons::rainbow(d) } else {
-            el().size(d, d).radius(d / 2.0).fill(hands::rgb(*rgb)).border(p.hair, rim(p))
-        };
-        let choice = id.to_string();
-        swatches = swatches.child(dot.key(format!("ink-{id}")).role("radio").label(tr(title)).checked(i == current).focusable(true)
-            .help(tr(title)).press_scale(0.88).on_press(move |s: &mut Ui| s.hub.change(|st| st.ink = choice.clone())));
-    }
+fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     let fade = FADES.iter().position(|f| (f.0 - st.fade_seconds).abs() < 0.01).unwrap_or(2);
     let labels: Vec<&str> = FADES.iter().map(|f| tr(f.1)).collect();
+    let style = s.hub.style();
     page(p, tr("Drawing"))
         .child(card(p, "ink", Some(tr("Ink")), [
-            setting(p, "ink-row", tr("Ink colour"), Some(tr(INKS[current].1)), swatches.mr(4.0)),
+            setting(p, "ink-row", tr("Ink colour"), Some(&trf("Each pointer has its own. This is for: {}", &[&s.hub.title(&style)])), ink_dots(p, s, &style)),
             toggle_row(p, "ripples-row", tr("Ring where you click"), Some(tr("A ring spreads where you click or start a line.")), st.ripples, true,
                 |s| s.hub.change(|st| st.ripples = !st.ripples)),
             setting(p, "fade-row", tr("Drawings fade after"), Some(tr("Or keep them until you clear them.")),
@@ -1148,7 +1140,6 @@ mod tests {
         assert_eq!(hub.pinned(), want, "and takes nothing out");
         click(&mut rt, "pointer-ink-blue");
         assert_eq!(hub.settings().inks.get(&id), Some(&0x0A84FF), "it draws blue now");
-        assert_eq!(hub.settings().ink, "match", "the ink follows the pointer, so that shows");
         click(&mut rt, "pointer-ink-own");
         assert!(!hub.settings().inks.contains_key(&id), "and in its own colour again");
         rt.pointer_down(20.0, 590.0);

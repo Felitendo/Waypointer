@@ -87,7 +87,6 @@
  "Make one": "Maak er een",
  "Make your own hand": "Maak je eigen hand",
  "Marble": "Marmer",
- "Match the pointer": "Zoals de aanwijzer",
  "Mech": "Mecha",
  "Midnight": "Middernacht",
  "Mint": "Mint",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "{} aan de balk toevoegen",
  "Its own colour": "Eigen kleur",
  "Ring where you click": "Ring bij klikken",
- "A ring spreads where you click or start a line.": "Waar je klikt of een lijn begint, verschijnt een ring."
+ "A ring spreads where you click or start a line.": "Waar je klikt of een lijn begint, verschijnt een ring.",
+ "Each pointer has its own. This is for: {}": "Elke aanwijzer heeft een eigen kleur. Deze is voor: {}"
 }

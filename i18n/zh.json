@@ -87,7 +87,6 @@
  "Make one": "制作一个",
  "Make your own hand": "制作你自己的手",
  "Marble": "大理石",
- "Match the pointer": "与指针相同",
  "Mech": "机甲",
  "Midnight": "午夜",
  "Mint": "薄荷",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "将 {} 加入工具栏",
  "Its own colour": "原本的颜色",
  "Ring where you click": "点击光环",
- "A ring spreads where you click or start a line.": "在你点击或开始画线的地方会扩散一圈光环。"
+ "A ring spreads where you click or start a line.": "在你点击或开始画线的地方会扩散一圈光环。",
+ "Each pointer has its own. This is for: {}": "每个指针都有自己的颜色。当前指针：{}"
 }

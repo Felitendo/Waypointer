@@ -87,7 +87,6 @@
  "Make one": "만들기",
  "Make your own hand": "나만의 손 만들기",
  "Marble": "대리석",
- "Match the pointer": "포인터와 같게",
  "Mech": "메카",
  "Midnight": "한밤중",
  "Mint": "민트",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "도구 모음에 {} 넣기",
  "Its own colour": "원래 색",
  "Ring where you click": "클릭 고리",
- "A ring spreads where you click or start a line.": "클릭하거나 선을 시작한 곳에 고리가 퍼집니다."
+ "A ring spreads where you click or start a line.": "클릭하거나 선을 시작한 곳에 고리가 퍼집니다.",
+ "Each pointer has its own. This is for: {}": "포인터마다 색이 따로 있습니다. 지금 포인터: {}"
 }

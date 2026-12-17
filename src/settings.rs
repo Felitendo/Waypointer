@@ -13,9 +13,8 @@ pub const TAP_SOUNDS: &[(&str, &str)] = &[
     ("squeak", n!("Squeak")), ("quack", n!("Quack")), ("chirp", n!("Chirp")),
 ];
 
-/// The ink colours, `match` first: the pointer's own colour.
+/// The ink colours to pick from, next to a pointer's own.
 pub const INKS: &[(&str, &str, u32)] = &[
-    ("match", n!("Match the pointer"), 0),
     ("red", n!("Red"), hands::RED),
     ("orange", n!("Orange"), 0xFF8A00),
     ("yellow", n!("Yellow"), 0xFFCC00),
@@ -43,6 +42,8 @@ pub enum InteractKey {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Which Waypointer wrote the file: see [`upgrade`].
+    pub version: u64,
     pub pointer: String,
     pub size: f32,
     pub shadow: bool,
@@ -55,7 +56,6 @@ pub struct Settings {
     pub interact_key: InteractKey,
     pub interact_keeps_hand: bool,
     pub double_shift: bool,
-    pub ink: String,
     /// A ring spreads where you click or start a line.
     pub ripples: bool,
     /// The colour each pointer draws in, where the user picked one: its id, then `0xRRGGBB`.
@@ -74,6 +74,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            version: VERSION,
             pointer: "lavender".into(),
             size: crate::arm::DEFAULT_SIZE,
             shadow: true,
@@ -85,7 +86,6 @@ impl Default for Settings {
             interact_key: InteractKey::Alt,
             interact_keeps_hand: false,
             double_shift: true,
-            ink: "match".into(),
             ripples: true,
             inks: Default::default(),
             language: "system".into(),
@@ -108,19 +108,19 @@ impl Settings {
     }
 
     pub fn load() -> Settings {
-        let mut s: Settings = std::fs::read(Self::path())
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let mut s = std::fs::read(Self::path()).ok().and_then(|bytes| Self::parse(&bytes)).unwrap_or_default();
         s.size = s.size.clamp(SIZE_RANGE.0, SIZE_RANGE.1);
         s.volume = s.volume.clamp(0.0, 1.0);
         if !TAP_SOUNDS.iter().any(|t| t.0 == s.tap_sound) {
             s.tap_sound = "thock".into();
         }
-        if !INKS.iter().any(|i| i.0 == s.ink) {
-            s.ink = "match".into();
-        }
         s
+    }
+
+    fn parse(bytes: &[u8]) -> Option<Settings> {
+        let mut file: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        upgrade(&mut file);
+        serde_json::from_value(file).ok()
     }
 
     pub fn save(&self) {
@@ -146,11 +146,25 @@ impl Settings {
             ..Settings::default()
         };
     }
+}
 
-    /// The ink colour of a choice, or `None` for "match the pointer".
-    pub fn ink_color(choice: &str) -> Option<rune::Color> {
-        INKS.iter().find(|i| i.0 == choice && i.0 != "match").map(|i| hands::rgb(i.2))
+const VERSION: u64 = 1;
+
+/// Brings a settings file from an older Waypointer up to date.
+fn upgrade(file: &mut serde_json::Value) {
+    let Some(file) = file.as_object_mut() else { return };
+    if file.get("version").and_then(|v| v.as_u64()) >= Some(VERSION) {
+        return;
     }
+    // 0.1 had one ink colour over those of all pointers. It stays with the pointer in use.
+    let ink = file.remove("ink").and_then(|ink| INKS.iter().find(|i| ink == i.0));
+    let pointer = file.get("pointer").and_then(|p| p.as_str()).map(str::to_string);
+    if let (Some(ink), Some(pointer)) = (ink, pointer)
+        && let Some(inks) = file.entry("inks").or_insert_with(|| serde_json::json!({})).as_object_mut()
+    {
+        inks.insert(pointer, ink.2.into());
+    }
+    file.insert("version".into(), VERSION.into());
 }
 
 pub fn autostart_file() -> PathBuf {
@@ -212,5 +226,14 @@ mod tests {
         s.reset();
         assert_eq!(s.pointer, "lavender");
         assert!(s.welcome_shown);
+    }
+
+    #[test]
+    fn a_file_from_0_1_keeps_its_ink() {
+        let old = r#"{"pointer": "glove", "ink": "red", "inks": {"lavender": 1, "glove": 2}}"#;
+        let s = Settings::parse(old.as_bytes()).unwrap();
+        assert_eq!(s.inks.get("glove"), Some(&hands::RED), "it drew red and still does");
+        assert_eq!(s.inks.get("lavender"), Some(&1), "the others have their own");
+        assert!(Settings::parse(br#"{"ink": "match"}"#).unwrap().inks.is_empty());
     }
 }

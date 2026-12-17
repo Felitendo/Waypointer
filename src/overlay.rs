@@ -389,7 +389,7 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
     root = root.child(stack);
     // An open tray, right above its button. The gap clears the toolbar's padding.
     if revealed && s.tray == Some(Tray::Ink) && settings.show_ink_button {
-        root = root.child(ink_tray(&settings.ink).anchored("ink", Side::Top, Align::Center, 18.0));
+        root = root.child(ink_tray(&s.hub, &style).anchored("ink", Side::Top, Align::Center, 18.0));
     }
     if revealed && s.tray == Some(Tray::Volume) {
         root = root.child(volume_tray(s.hub.sound_on(), settings.volume).anchored("sound", Side::Top, Align::Center, 18.0));
@@ -566,28 +566,32 @@ fn ink_dot(color: Color, size: f32) -> El {
         .shadow(1.5, 4.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.4 })
 }
 
-fn ink_tray(current: &str) -> El {
+/// The colours for the pointer in use: its own, then the others.
+fn ink_tray(hub: &Hub, style: &str) -> El {
+    let picked = hub.picked_ink(style);
     let mut r = row().key("ink-tray").hit().cursor(Cursor::Hidden).padding(6.0).gap(2.0).radius(15.0)
         .fill(GLASS).border(1.0, EDGE).shadow(8.0, 22.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.3 })
-        .transition(Transition::offset(0.0, 8.0).combined(Transition::scale(0.9)).combined(Transition::opacity()))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::scale(0.9)).combined(Transition::opacity())).center_y()
         .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx))
         .on_hover_change(|s: &mut Screen, on, tx| s.hover_tray(Tray::Ink, on, tx));
-    for (id, _, rgb) in crate::settings::INKS {
-        let selected = *id == current;
-        let dot = if *id == "match" { crate::icons::rainbow(20.0) } else { ink_dot(hands::rgb(*rgb), 20.0) };
-        let mut b = el().key(format!("ink-{id}")).size(32.0, 32.0).radius(16.0).center().hit().cursor(Cursor::Hidden)
+    let dot = |key: &str, rgb: u32, ink: Option<u32>| {
+        let mut b = el().key(format!("ink-{key}")).size(32.0, 32.0).radius(16.0).center().hit().cursor(Cursor::Hidden)
             .hover(Color::WHITE.alpha(0.08)).press_scale(0.85);
-        if selected {
+        if ink == picked {
             b = b.child(el().matched("ink-selection").size(32.0, 32.0).radius(16.0).fill(Color::WHITE.alpha(0.2))
                 .pin(Some(0.0), Some(0.0), None, None));
         }
-        let choice = id.to_string();
         // Picking a colour means drawing.
-        r = r.child(b.child(dot).on_press(move |s: &mut Screen| {
-            s.hub.change(|st| st.ink = choice.clone());
+        b.child(ink_dot(hands::rgb(rgb), 20.0)).on_press(move |s: &mut Screen| {
+            s.hub.set_ink_of(&s.hub.style(), ink);
             s.hub.set_click_through(false);
             s.close_tray();
-        }));
+        })
+    };
+    r = r.child(dot("own", hub.own_ink(style), None))
+        .child(el().size(1.0, 18.0).mx(4.0).fill(Color::WHITE.alpha(0.16)));
+    for (id, _, rgb) in crate::settings::INKS {
+        r = r.child(dot(id, *rgb, Some(*rgb)));
     }
     r
 }
@@ -838,7 +842,8 @@ mod tests {
         hover(&mut rt, "ink");
         click(&mut rt, "ink-red");
         assert!(!hub.mode().click_through, "picking a colour means drawing again");
-        assert_eq!(hub.settings().ink, "red");
+        assert_eq!(hub.picked_ink("lavender"), Some(hands::RED));
+        assert_eq!(hub.picked_ink("glove"), None, "only for the pointer in use");
         sync(&mut rt, &hub);
         away(&mut rt);
         assert!(catches(&rt, (300.0, 300.0)));
@@ -889,5 +894,18 @@ mod tests {
             poll(s, fades + 0.7, tx);
             assert!(s.strokes.is_empty());
         });
+    }
+
+    #[test]
+    fn each_pointer_keeps_its_own_colour() {
+        let (hub, _rt) = overlay(crate::settings::Settings { pointer: "glove".into(), ..Default::default() });
+        let purple = hub.ink_of("lavender");
+        hub.set_ink_of("glove", Some(0x30C25A));
+        assert_eq!(hub.ink(), hands::rgb(0x30C25A));
+        assert_eq!(hub.ink_of("lavender"), purple, "the lavender hand still draws purple");
+        hub.pick("lavender");
+        assert_eq!(hub.ink(), purple);
+        hub.pick("glove");
+        assert_eq!(hub.ink(), hands::rgb(0x30C25A), "and the glove kept its green");
     }
 }

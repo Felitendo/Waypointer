@@ -87,7 +87,6 @@
  "Make one": "Stwórz własną",
  "Make your own hand": "Stwórz własną dłoń",
  "Marble": "Marmur",
- "Match the pointer": "Jak wskaźnik",
  "Mech": "Mech",
  "Midnight": "Północ",
  "Mint": "Mięta",
@@ -200,5 +199,6 @@
  "Add {} to the toolbar": "Dodaj {} do paska",
  "Its own colour": "Własny kolor",
  "Ring where you click": "Pierścień przy kliknięciu",
- "A ring spreads where you click or start a line.": "Tam, gdzie klikasz lub zaczynasz linię, rozchodzi się pierścień."
+ "A ring spreads where you click or start a line.": "Tam, gdzie klikasz lub zaczynasz linię, rozchodzi się pierścień.",
+ "Each pointer has its own. This is for: {}": "Każdy wskaźnik ma swój. Ten jest dla: {}"
 }

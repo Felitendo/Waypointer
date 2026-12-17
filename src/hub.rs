@@ -213,8 +213,7 @@ impl Hub {
 
     /// The colour a pointer draws in: the one the user picked for it, or its own.
     pub fn ink_of(&self, id: &str) -> rune::Color {
-        let picked = self.with_settings(|s| s.inks.get(id).copied());
-        hands::rgb(picked.unwrap_or_else(|| self.own_ink(id)))
+        hands::rgb(self.picked_ink(id).unwrap_or_else(|| self.own_ink(id)))
     }
 
     /// A pointer's own colour, as `0xRRGGBB`.
@@ -228,22 +227,24 @@ impl Hub {
         hands::BUILT_IN.iter().find(|b| b.id == id).map(|b| b.ink).unwrap_or(0x8754F2)
     }
 
-    /// Picks the colour a pointer draws in, or `None` for its own. The ink follows the pointer
-    /// again, or the pick wouldn't show.
+    /// The colour the user picked for a pointer, if any, as `0xRRGGBB`.
+    pub fn picked_ink(&self, id: &str) -> Option<u32> {
+        self.with_settings(|s| s.inks.get(id).copied())
+    }
+
+    /// Picks the colour a pointer draws in, or `None` for its own. The others keep theirs.
     pub fn set_ink_of(&self, id: &str, ink: Option<u32>) {
         self.change(|s| {
             match ink {
                 Some(c) => s.inks.insert(id.to_string(), c),
                 None => s.inks.remove(id),
             };
-            s.ink = "match".into();
         });
     }
 
-    /// The colour lines are drawn in: the user's pick, or the pointer's own.
+    /// The colour lines are drawn in now: that of the pointer in use.
     pub fn ink(&self) -> rune::Color {
-        let (choice, style) = self.with_settings(|s| (s.ink.clone(), s.pointer.clone()));
-        Settings::ink_color(&choice).unwrap_or_else(|| self.ink_of(&style))
+        self.ink_of(&self.style())
     }
 
     pub fn style(&self) -> String {
