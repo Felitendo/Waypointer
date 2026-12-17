@@ -7,12 +7,13 @@ use std::sync::Arc;
 use rune::tok::{self, Theme, motion, radius, space, type_};
 use rune::{AppSpec, Color, Cx, Drag, El, FileDialogOptions, Icon, Phase, Pixels, ScrollSpec, Spring, SpringPair, TextEdit, Transition, Tx, col, el, icon, row, text, text_input};
 
+use crate::arm::{self, Motion};
 use crate::hands;
 use crate::hub::Hub;
 use crate::i18n::{tr, trf};
 use crate::icons;
 use crate::platform;
-use crate::settings::{self, FADES, INKS, InteractKey, TAP_SOUNDS};
+use crate::settings::{self, FADES, INKS, InteractKey, Stick, TAP_SOUNDS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -853,20 +854,39 @@ fn slider(p: Paint, spec: Slide, value: f32) -> El {
             .shadow(1.0, 3.0, p.t.knob_shadow).shadow(0.0, 0.5, p.t.edge))
 }
 
+const STICKS: [(Stick, &str); 4] = [(Stick::Left, n!("Left")), (Stick::Middle, n!("Middle")), (Stick::Right, n!("Right")), (Stick::Off, n!("Off"))];
+
+/// The preview's size, and that of the screen it shows a part of, in points.
+const PREVIEW: [f32; 2] = [400.0, 190.0];
+const PREVIEW_SCREEN: [f32; 2] = [1333.0, 750.0];
+
+/// A live preview: the hand as it comes onto a screen, the side of its stick and its shadow
+/// too. The fingertip is near the top, the hand in the middle.
+fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
+    let stage = el().key("preview-hand").size(PREVIEW[0], PREVIEW[1]);
+    let [w, h] = PREVIEW_SCREEN;
+    // One picture for all sizes.
+    let px = crate::art::picture_px(settings::SIZE_RANGE.1 * h / 0.34, 1.0 / p.hair);
+    let hub = s.hub.clone();
+    let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return stage };
+    let motion = Motion { stick: st.stick, ..Motion::default() };
+    let (cx, cy) = (w / 2.0, h * 0.45);
+    let mut pose = arm::pose(&art.metrics, st.size, w, h, cx, cy, &motion);
+    // From the fingertip to the middle of the hand, along the stick.
+    let to_grip = [pose.x + pose.origin.0 * pose.width - cx, pose.y + pose.height() - cy];
+    let middle = cx + to_grip[0] / to_grip[0].hypot(to_grip[1]) * pose.hand_height / 2.0;
+    pose.x += PREVIEW[0] / 2.0 - middle;
+    pose.y += 20.0 - cy;
+    crate::overlay::posed(stage, &art, &pose, st)
+}
+
 fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
-    // A live preview: the hand at the size it will have on a 1080 pt tall screen, scaled to fit.
     let style = s.hub.style();
-    let preview_h = 190.0;
-    let hand_h = st.size / settings::SIZE_RANGE.1 * 150.0;
-    let preview = el().key("preview").w_full().h(preview_h).radius(radius::LG).clip_rounded(radius::LG)
-        .linear_gradient(160.0, [(0.0, Color { r: 0.42, g: 0.33, b: 0.62, a: 1.0 }), (1.0, Color { r: 0.16, g: 0.12, b: 0.26, a: 1.0 })])
-        .center()
-        .child(col().center().gap(0.0)
-            .child(el().key("preview-hand").size(hand_h, hand_h).motion(Spring::BOUNCY).child(thumb(s, &style, hand_h)))
-            // A soft round shadow on the "floor" under the hand.
-            .child(el().key("preview-shadow").size(hand_h * 0.55, 10.0).radius(5.0).motion(Spring::BOUNCY)
-                .fill(Color::BLACK.alpha(if st.shadow { 0.22 } else { 0.0 }))
-                .shadow(0.0, if st.shadow { 14.0 } else { 0.0 }, Color::BLACK.alpha(if st.shadow { 0.25 } else { 0.0 }))));
+    let mut preview = el().key("preview").w_full().h(PREVIEW[1]).radius(radius::LG).clip_rounded(radius::LG).center()
+        .linear_gradient(160.0, [(0.0, Color { r: 0.42, g: 0.33, b: 0.62, a: 1.0 }), (1.0, Color { r: 0.16, g: 0.12, b: 0.26, a: 1.0 })]);
+    preview = if style == hands::LASER { preview.child(thumb(s, &style, st.size * PREVIEW_SCREEN[1])) } else { preview.child(preview_hand(p, s, &style, st)) };
+    let stick = STICKS.iter().position(|x| x.0 == st.stick).unwrap_or(2);
+    let labels: Vec<&str> = STICKS.iter().map(|x| tr(x.1)).collect();
     page(p, tr("Appearance"))
         .child(col().fill(p.t.card).radius(radius::LG).border(p.hair, p.t.card_border).shadow(1.0, 2.0, p.t.shadow).padding(space::S1).child(preview))
         .child(card(p, "look", None, [
@@ -875,6 +895,8 @@ fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
                     .child(text("S").font(type_::LABEL).color(p.t.text_secondary))
                     .child(slider(p, SIZE, st.size))
                     .child(text("L").font(type_::LABEL).color(p.t.text_secondary))),
+            setting(p, "stick-row", tr("Stick"), Some(tr("Where it comes up from, for the hands.")),
+                segmented(p, "stick", &labels, stick, 280.0, true, |s, i| s.hub.change(|st| st.stick = STICKS[i].0))),
             toggle_row(p, "shadow", tr("Shadow under the hand"), None, st.shadow, true, |s| s.hub.change(|st| st.shadow = !st.shadow)),
         ]))
 }
@@ -1146,6 +1168,29 @@ mod tests {
         rt.pointer_up(20.0, 590.0);
         frames(&mut rt, 30);
         assert!(rt.find("ink-popover").is_none(), "a press elsewhere closes it");
+    }
+
+    #[test]
+    fn the_stick_comes_from_any_side_or_goes() {
+        let (hub, mut rt) = pointers_page();
+        rt.update(|s, _| s.page = Page::Appearance);
+        // Its picture is made in the background; the app draws again once it is there.
+        for _ in 0..200 {
+            rt.update(|_, _| {});
+            frames(&mut rt, 2);
+            if rt.find("rod").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(rt.find("rod").is_some(), "the preview shows it");
+        assert_eq!(hub.settings().stick, Stick::Right, "from the right at first");
+        click(&mut rt, "stick-0");
+        assert_eq!(hub.settings().stick, Stick::Left);
+        click(&mut rt, "stick-3");
+        assert_eq!(hub.settings().stick, Stick::Off);
+        frames(&mut rt, 2);
+        assert!(rt.find("rod").is_none() && rt.find("hand").is_some(), "just the hand is left");
     }
 
     fn click(rt: &mut Runtime<Ui>, key: &str) {

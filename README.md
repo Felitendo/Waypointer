@@ -127,6 +127,14 @@ pointers into the toolbar, out of it, or into a new order. Click one to pick the
 draws in. On the **Drawing** page you pick the ink, how long drawings stay, and whether a ring
 spreads where you click.
 
+On the **Appearance** page you set the pointer's size and its shadow, and where the stick of the
+hands comes from: the left, the middle or the right. You can also turn the stick off and keep
+just the hand.
+
+<p align="center">
+  <img src="res/screenshots/appearance.png" alt="The Appearance page of the settings: the lavender hand on its stick, the pointer size, the side the stick comes from, and the shadow" width="640">
+</p>
+
 <p align="center">
   <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the ink colour, the ring where you click, and how long drawings stay" width="640">
 </p>

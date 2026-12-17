@@ -200,5 +200,10 @@
  "Its own colour": "Kendi rengi",
  "Ring where you click": "Tıklayınca halka",
  "A ring spreads where you click or start a line.": "Tıkladığın ya da çizgiye başladığın yerde bir halka yayılır.",
- "Each pointer has its own. This is for: {}": "Her işaretçinin kendi rengi var. Bu şunun için: {}"
+ "Each pointer has its own. This is for: {}": "Her işaretçinin kendi rengi var. Bu şunun için: {}",
+ "Stick": "Çubuk",
+ "Where it comes up from, for the hands.": "Ellerde nereden çıktığı.",
+ "Left": "Sol",
+ "Middle": "Orta",
+ "Right": "Sağ"
 }

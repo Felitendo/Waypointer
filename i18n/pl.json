@@ -200,5 +200,10 @@
  "Its own colour": "Własny kolor",
  "Ring where you click": "Pierścień przy kliknięciu",
  "A ring spreads where you click or start a line.": "Tam, gdzie klikasz lub zaczynasz linię, rozchodzi się pierścień.",
- "Each pointer has its own. This is for: {}": "Każdy wskaźnik ma swój. Ten jest dla: {}"
+ "Each pointer has its own. This is for: {}": "Każdy wskaźnik ma swój. Ten jest dla: {}",
+ "Stick": "Patyk",
+ "Where it comes up from, for the hands.": "Skąd się wysuwa, przy dłoniach.",
+ "Left": "Lewo",
+ "Middle": "Środek",
+ "Right": "Prawo"
 }

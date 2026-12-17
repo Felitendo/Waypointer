@@ -11,11 +11,13 @@ use std::time::Duration;
 use rune::tok::motion;
 use rune::{Align, Color, Cursor, Cx, Drag, El, Phase, Side, Transition, Tx, col, el, row, text};
 
-use crate::arm::{self, Motion};
+use crate::arm::{self, Motion, Pose};
+use crate::art::Art;
 use crate::hands;
 use crate::hub::Hub;
 use crate::ink::{self, Stroke};
 use crate::raster::{self, StrokeTiles};
+use crate::settings::{Settings, Stick};
 
 const BAR_GAP: f32 = 14.0;
 /// How long a tray stays after the pointer left it and its button, to cross the gap.
@@ -115,7 +117,7 @@ impl Screen {
     pub fn turned_on(&mut self, now: f64, hint: Option<Vec<(String, String)>>) {
         self.pointer = None;
         self.work = None;
-        self.motion = Motion::default();
+        self.motion = Motion { stick: self.hub.with_settings(|s| s.stick), ..Motion::default() };
         self.drag_start = None;
         self.drawing = false;
         self.close_tray();
@@ -297,17 +299,19 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let mut moving = false;
 
+    let settings = s.hub.settings();
+    // Another side picked: the grip glides over there.
+    s.motion.stick = settings.stick;
     if let Some(p) = s.pointer {
-        let target = Motion::grip_target(p[0], s.size[0]);
+        let target = s.motion.grip_target(p[0], s.size[0]);
         let before = (s.motion.grip_x, s.motion.press);
         moving |= s.motion.step(dt, target);
         changed |= before != (s.motion.grip_x, s.motion.press);
     }
-    let fade = s.hub.with_settings(|st| st.fade_seconds);
     let count = s.strokes.len();
-    s.strokes.retain(|st| !st.gone(t, fade));
+    s.strokes.retain(|st| !st.gone(t, settings.fade_seconds));
     changed |= count != s.strokes.len();
-    if s.strokes.iter().any(|st| st.fades_at(fade).is_some_and(|at| t >= at)) {
+    if s.strokes.iter().any(|st| st.fades_at(settings.fade_seconds).is_some_and(|at| t >= at)) {
         changed = true;
         moving = true;
     }
@@ -329,7 +333,7 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
     if moving {
         tx.wake_after(Duration::ZERO);
     } else {
-        let fades = s.strokes.iter().filter_map(|st| st.fades_at(fade));
+        let fades = s.strokes.iter().filter_map(|st| st.fades_at(settings.fade_seconds));
         let next = [s.reveal_until, s.hint_until, s.tray_close_at.unwrap_or(0.0)].into_iter().chain(fades).filter(|d| *d > t).fold(f64::INFINITY, f64::min);
         if next.is_finite() {
             tx.wake_after(Duration::from_secs_f64(next - t));
@@ -404,7 +408,7 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
         if style == hands::LASER {
             root = laser(root, s, p, settings.size);
         } else {
-            root = hand(root, s, &style, p, settings.size, settings.shadow, scale);
+            root = hand(root, s, &style, p, &settings, scale);
         }
     }
     root
@@ -439,34 +443,43 @@ fn drawing(root: El, s: &Screen, fade: f64, scale: f32) -> El {
     root
 }
 
-fn hand(root: El, s: &Screen, style: &str, p: [f32; 2], size: f32, shadow: bool, scale: f32) -> El {
+fn hand(root: El, s: &Screen, style: &str, p: [f32; 2], settings: &Settings, scale: f32) -> El {
     // The picture's height at rest decides its pixel size, so a tap doesn't swap it. The hand
     // is about a third of its picture.
-    let rest_points = size * s.size[1] / 0.34;
+    let rest_points = settings.size * s.size[1] / 0.34;
     let px = crate::art::picture_px(rest_points, scale);
     let hub = s.hub.clone();
     let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return root };
-    let pose = arm::pose(&art.metrics, size, s.size[0], s.size[1], p[0], p[1], &s.motion);
+    let pose = arm::pose(&art.metrics, settings.size, s.size[0], s.size[1], p[0], p[1], &s.motion);
+    posed(root, &art, &pose, settings)
+}
+
+/// The hand in its pose, on its stick if it has one, with their shadow under them.
+pub fn posed(root: El, art: &Art, pose: &Pose, settings: &Settings) -> El {
     let (w, hh, rod) = (pose.width, pose.hand_height, pose.rod_length);
     let none = rune_motion_none();
+    let stick = settings.stick != Stick::Off;
     let mut root = root;
 
-    if shadow {
+    if settings.shadow {
         let pad = art.pad * w;
-        let shadow_el = el().key("hand-shadow").size(w, pose.height())
+        let mut shadow_el = el().key("hand-shadow").size(w, pose.height())
             .pin(Some(pose.x + pose.shadow.0), Some(pose.y + pose.shadow.1), None, None)
             .origin(pose.origin.0, pose.origin.1).rotate(pose.turn).rotate_motion(none).motion(none)
             .opacity(pose.shadow_alpha)
-            .child(el().size(w + 2.0 * pad, hh + 2.0 * pad).pixels(&art.hand_shadow).pin(Some(-pad), Some(-pad), None, None).motion(none))
-            .child(el().size(w + 2.0 * pad, rod + 2.0 * pad).pixels(&art.rod_shadow).pin(Some(-pad), Some(hh - pad), None, None).motion(none));
+            .child(el().size(w + 2.0 * pad, hh + 2.0 * pad).pixels(&art.hand_shadow).pin(Some(-pad), Some(-pad), None, None).motion(none));
+        if stick {
+            shadow_el = shadow_el.child(el().size(w + 2.0 * pad, rod + 2.0 * pad).pixels(&art.rod_shadow).pin(Some(-pad), Some(hh - pad), None, None).motion(none));
+        }
         root = root.child(shadow_el);
     }
-    root.child(
-        el().key("hand").size(w, pose.height()).pin(Some(pose.x), Some(pose.y), None, None)
-            .origin(pose.origin.0, pose.origin.1).rotate(pose.turn).rotate_motion(none).motion(none)
-            .child(el().size(w, hh).pixels(&art.hand).pin(Some(0.0), Some(0.0), None, None).motion(none))
-            .child(el().size(w, rod).pixels(&art.rod).pin(Some(0.0), Some(hh), None, None).motion(none)),
-    )
+    let mut hand = el().key("hand").size(w, pose.height()).pin(Some(pose.x), Some(pose.y), None, None)
+        .origin(pose.origin.0, pose.origin.1).rotate(pose.turn).rotate_motion(none).motion(none)
+        .child(el().size(w, hh).pixels(&art.hand).pin(Some(0.0), Some(0.0), None, None).motion(none));
+    if stick {
+        hand = hand.child(el().key("rod").size(w, rod).pixels(&art.rod).pin(Some(0.0), Some(hh), None, None).motion(none));
+    }
+    root.child(hand)
 }
 
 fn laser(root: El, s: &Screen, p: [f32; 2], size: f32) -> El {
@@ -495,7 +508,7 @@ fn hint_view(parts: &[(String, String)]) -> El {
     r
 }
 
-fn toolbar(s: &Screen, style: &str, settings: &crate::settings::Settings) -> El {
+fn toolbar(s: &Screen, style: &str, settings: &Settings) -> El {
     let mut styles = s.hub.pinned();
     if !styles.iter().any(|id| id == style) {
         styles.push(style.to_string());
@@ -636,7 +649,7 @@ fn volume_tray(on: bool, volume: f32) -> El {
 pub fn preview_spec() -> rune::AppSpec<Screen> {
     rune::AppSpec {
         scenes: &[("ink", preview_ink), ("laser", preview_laser), ("toolbar", preview_toolbar)],
-        ..rune::AppSpec::new("Waypointer", (900.0, 560.0), || Screen::new(Hub::new(crate::settings::Settings::default()), 0), preview_view)
+        ..rune::AppSpec::new("Waypointer", (900.0, 560.0), || Screen::new(Hub::new(Settings::default()), 0), preview_view)
     }
 }
 
@@ -710,7 +723,7 @@ fn preview_toolbar(s: &mut Screen) {
 }
 
 fn preview_laser(s: &mut Screen) {
-    s.hub = Hub::new(crate::settings::Settings { pointer: hands::LASER.into(), ..Default::default() });
+    s.hub = Hub::new(Settings { pointer: hands::LASER.into(), ..Default::default() });
     // On the edge of the two halves.
     s.pointer = Some([450.0, 280.0]);
 }
@@ -721,7 +734,7 @@ mod tests {
     use rune::{Env, Runtime};
 
     /// One overlay with its toolbar showing and settled, its settings in a file of its own.
-    fn overlay(settings: crate::settings::Settings) -> (Arc<Hub>, Runtime<Screen>) {
+    fn overlay(settings: Settings) -> (Arc<Hub>, Runtime<Screen>) {
         crate::settings::test_config();
         let hub = Hub::new(settings);
         let mut screen = Screen::new(hub.clone(), 0);
@@ -791,7 +804,7 @@ mod tests {
     #[test]
     fn the_speaker_mutes_on_a_click_and_shows_the_volume_on_hover() {
         // The laser dot: the hands' pictures load in the background.
-        let (hub, mut rt) = overlay(crate::settings::Settings { pointer: hands::LASER.into(), laser_sound: true, ..Default::default() });
+        let (hub, mut rt) = overlay(Settings { pointer: hands::LASER.into(), laser_sound: true, ..Default::default() });
         hover(&mut rt, "sound");
         assert!(rt.find("volume-tray").is_some(), "the pointer on the speaker opens the volume");
         assert!(rt.find("laser").is_some(), "the pointer shows on the toolbar");
@@ -821,7 +834,7 @@ mod tests {
 
     #[test]
     fn with_drawing_off_clicks_reach_the_apps_but_the_toolbar_works() {
-        let (hub, mut rt) = overlay(crate::settings::Settings { hint_shown: true, ..Default::default() });
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
         hub.activate();
         sync(&mut rt, &hub);
         assert!(catches(&rt, (300.0, 300.0)), "with drawing on, the screen takes the clicks");
@@ -853,7 +866,7 @@ mod tests {
 
     #[test]
     fn the_ring_where_you_click_can_be_turned_off() {
-        let (hub, mut rt) = overlay(crate::settings::Settings { hint_shown: true, ..Default::default() });
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
         hub.activate();
         sync(&mut rt, &hub);
         let rings = |rt: &mut Runtime<Screen>| {
@@ -874,7 +887,7 @@ mod tests {
 
     #[test]
     fn a_line_fades_while_the_pointer_rests() {
-        let (hub, mut rt) = overlay(crate::settings::Settings { pointer: "glove".into(), hint_shown: true, ..Default::default() });
+        let (hub, mut rt) = overlay(Settings { pointer: "glove".into(), hint_shown: true, ..Default::default() });
         hub.activate();
         sync(&mut rt, &hub);
         rt.update(|s, tx| {
@@ -898,7 +911,7 @@ mod tests {
 
     #[test]
     fn each_pointer_keeps_its_own_colour() {
-        let (hub, _rt) = overlay(crate::settings::Settings { pointer: "glove".into(), ..Default::default() });
+        let (hub, _rt) = overlay(Settings { pointer: "glove".into(), ..Default::default() });
         let purple = hub.ink_of("lavender");
         hub.set_ink_of("glove", Some(0x30C25A));
         assert_eq!(hub.ink(), hands::rgb(0x30C25A));

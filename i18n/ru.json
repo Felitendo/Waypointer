@@ -200,5 +200,10 @@
  "Its own colour": "Свой цвет",
  "Ring where you click": "Кольцо при нажатии",
  "A ring spreads where you click or start a line.": "Там, где ты нажимаешь или начинаешь линию, расходится кольцо.",
- "Each pointer has its own. This is for: {}": "У каждого указателя свой цвет. Этот для: {}"
+ "Each pointer has its own. This is for: {}": "У каждого указателя свой цвет. Этот для: {}",
+ "Stick": "Палочка",
+ "Where it comes up from, for the hands.": "Откуда она появляется у рук.",
+ "Left": "Слева",
+ "Middle": "Посередине",
+ "Right": "Справа"
 }

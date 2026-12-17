@@ -1,8 +1,10 @@
 //! Where the hand on its stick goes. The stick comes up from below the screen, to the right of
 //! the cursor, and leans so the fingertip is right on the cursor. The maths is TinyHand's for
 //! macOS, worked out with y going up, and handed back in screen points with y going down.
+//! Waypointer adds sticks from the left and the middle.
 
 use crate::hands::Metrics;
+use crate::settings::Stick;
 
 /// The hand's length as a share of the screen's height, at rest.
 pub const DEFAULT_SIZE: f32 = 0.13;
@@ -19,6 +21,7 @@ const PRESS_RETURN: f32 = 0.18;
 /// What moves on its own between pointer events: the grip catching up, a tap springing back.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Motion {
+    pub stick: Stick,
     pub grip_x: Option<f32>,
     pub press: f32,
     pub held: bool,
@@ -26,8 +29,14 @@ pub struct Motion {
 
 impl Motion {
     /// Where the grip wants to be for a cursor at `cursor_x` on a screen `width` wide.
-    pub fn grip_target(cursor_x: f32, width: f32) -> f32 {
-        (cursor_x + GRIP_LEAN * width).clamp(width * 0.15, width * 1.05)
+    pub fn grip_target(&self, cursor_x: f32, width: f32) -> f32 {
+        let lean = GRIP_LEAN * width;
+        match self.stick {
+            Stick::Right | Stick::Off => (cursor_x + lean).clamp(width * 0.15, width * 1.05),
+            Stick::Left => (cursor_x - lean).clamp(width * -0.05, width * 0.85),
+            // The middle of the screen, as far as the stick leans no more than the others.
+            Stick::Middle => (width / 2.0).clamp(cursor_x - lean, cursor_x + lean),
+        }
     }
 
     pub fn press(&mut self) {
@@ -86,7 +95,7 @@ impl Pose {
 /// The pose for a cursor at (`cx`, `cy`) on a screen of `width` × `height` points.
 pub fn pose(m: &Metrics, size: f32, width: f32, height: f32, cx: f32, cy: f32, motion: &Motion) -> Pose {
     let press = motion.press;
-    let grip_x = motion.grip_x.unwrap_or_else(|| Motion::grip_target(cx, width));
+    let grip_x = motion.grip_x.unwrap_or_else(|| motion.grip_target(cx, width));
     // y up from here on.
     let grip_y = -GRIP_DEPTH * height;
     let dx = cx - grip_x;
@@ -144,21 +153,28 @@ mod tests {
     #[test]
     fn the_fingertip_lands_on_the_cursor() {
         let m = metrics();
-        for &(cx, cy) in &[(700.0, 450.0), (100.0, 80.0), (1500.0, 900.0), (900.0, 200.0)] {
-            let motion = Motion { grip_x: Some(Motion::grip_target(cx, 1600.0)), ..Default::default() };
-            let p = pose(&m, DEFAULT_SIZE, 1600.0, 1000.0, cx, cy, &motion);
-            let (tx, ty) = fingertip(&m, &p);
-            assert!((tx - cx).abs() < 1.0 && (ty - cy).abs() < 1.0, "cursor {cx},{cy} tip {tx},{ty}");
+        for stick in [Stick::Left, Stick::Middle, Stick::Right, Stick::Off] {
+            for &(cx, cy) in &[(700.0, 450.0), (100.0, 80.0), (1500.0, 900.0), (900.0, 200.0)] {
+                let p = pose(&m, DEFAULT_SIZE, 1600.0, 1000.0, cx, cy, &Motion { stick, ..Default::default() });
+                let (tx, ty) = fingertip(&m, &p);
+                assert!((tx - cx).abs() < 1.0 && (ty - cy).abs() < 1.0, "{stick:?}: cursor {cx},{cy} tip {tx},{ty}");
+            }
         }
     }
 
     #[test]
-    fn the_stick_leans_in_from_the_right() {
-        let m = metrics();
-        let motion = Motion { grip_x: Some(Motion::grip_target(700.0, 1600.0)), ..Default::default() };
-        let p = pose(&m, DEFAULT_SIZE, 1600.0, 1000.0, 700.0, 450.0, &motion);
-        assert!(p.turn < 0.0, "leans left at the top: {}", p.turn);
-        assert!(p.y + p.height() > 1000.0, "comes from below the screen");
+    fn the_stick_leans_in_from_its_side() {
+        // Straight, so the turn is the stick's alone.
+        let m = Metrics { tip_x: 0.5, ..metrics() };
+        let turn = |stick, cx| {
+            let p = pose(&m, DEFAULT_SIZE, 1600.0, 1000.0, cx, 450.0, &Motion { stick, ..Default::default() });
+            assert!(p.y + p.height() > 1000.0, "comes from below the screen");
+            p.turn
+        };
+        assert!(turn(Stick::Right, 700.0) < -0.1, "from the right, it leans left at the top");
+        assert!(turn(Stick::Left, 700.0) > 0.1, "from the left, it leans right");
+        assert!(turn(Stick::Middle, 800.0).abs() < 0.001, "from the middle, it stands upright there");
+        assert!(turn(Stick::Middle, 200.0) < -0.1 && turn(Stick::Middle, 1400.0) > 0.1, "and leans out to the sides");
     }
 
     #[test]

@@ -39,6 +39,18 @@ pub enum InteractKey {
     Off,
 }
 
+/// Where the stick comes up from, at the bottom of the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stick {
+    Left,
+    Middle,
+    #[default]
+    Right,
+    /// No stick: just the hand, leaning as with `Right`.
+    Off,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -47,6 +59,7 @@ pub struct Settings {
     pub pointer: String,
     pub size: f32,
     pub shadow: bool,
+    pub stick: Stick,
     pub fade_seconds: f64,
     pub hand_sound: bool,
     pub laser_sound: bool,
@@ -78,6 +91,7 @@ impl Default for Settings {
             pointer: "lavender".into(),
             size: crate::arm::DEFAULT_SIZE,
             shadow: true,
+            stick: Stick::Right,
             fade_seconds: 3.0,
             hand_sound: true,
             laser_sound: false,

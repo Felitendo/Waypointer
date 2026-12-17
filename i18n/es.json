@@ -200,5 +200,10 @@
  "Its own colour": "Su color propio",
  "Ring where you click": "Anillo al hacer clic",
  "A ring spreads where you click or start a line.": "Un anillo se extiende donde haces clic o empiezas una línea.",
- "Each pointer has its own. This is for: {}": "Cada puntero tiene el suyo. Este es para: {}"
+ "Each pointer has its own. This is for: {}": "Cada puntero tiene el suyo. Este es para: {}",
+ "Stick": "Palo",
+ "Where it comes up from, for the hands.": "Desde dónde sale, en las manos.",
+ "Left": "Izquierda",
+ "Middle": "Centro",
+ "Right": "Derecha"
 }
