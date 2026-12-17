@@ -22,6 +22,11 @@ use crate::settings::{Settings, Stick};
 const BAR_GAP: f32 = 14.0;
 /// How long a tray stays after the pointer left it and its button, to cross the gap.
 const TRAY_GRACE: f64 = 0.35;
+/// Between the toolbar and an open tray. It belongs to the tray, so the real cursor stays on
+/// the way up.
+const TRAY_GAP: f32 = 10.0;
+/// Around the toolbar's buttons.
+const BAR_PADDING: f32 = 8.0;
 const GLASS: Color = Color { r: 0.075, g: 0.075, b: 0.09, a: 0.88 };
 const EDGE: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 0.09 };
 
@@ -64,8 +69,9 @@ pub struct Screen {
     arrow: bool,
     tray: Option<Tray>,
     tray_close_at: Option<f64>,
-    /// On the volume tray: the hand steps aside, the real cursor shows.
-    over_volume: bool,
+    /// On the toolbar or a tray: the hand steps aside, the real cursor shows.
+    over_bar: bool,
+    over_tray: bool,
     bar: Option<[f32; 4]>,
     reveal_until: f64,
     hint: Vec<(String, String)>,
@@ -98,7 +104,8 @@ impl Screen {
             arrow: false,
             tray: None,
             tray_close_at: None,
-            over_volume: false,
+            over_bar: false,
+            over_tray: false,
             bar: None,
             reveal_until: 0.0,
             hint: Vec::new(),
@@ -221,7 +228,7 @@ impl Screen {
     fn close_tray(&mut self) {
         self.tray = None;
         self.tray_close_at = None;
-        self.over_volume = false;
+        self.over_tray = false;
     }
 
     /// The pointer went onto or off a tray or its button. The tray opens at once and goes a
@@ -360,6 +367,10 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
         catcher = catcher.hit().cursor(Cursor::Hidden)
             .on_drag(|s: &mut Screen, d, tx| s.drag(d, tx))
             .on_secondary_press_local(|s: &mut Screen, p, tx| {
+                // The toolbar passes its right clicks on to here.
+                if s.over_bar || s.over_tray {
+                    return;
+                }
                 s.tap([p.window_x, p.window_y], tx);
                 s.motion.held = false;
             });
@@ -391,19 +402,20 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
         stack = stack.child(toolbar(s, &style, &settings));
     }
     root = root.child(stack);
-    // An open tray, right above its button. The gap clears the toolbar's padding.
+    // An open tray, right above its button.
     if revealed && s.tray == Some(Tray::Ink) && settings.show_ink_button {
-        root = root.child(ink_tray(&s.hub, &style).anchored("ink", Side::Top, Align::Center, 18.0));
+        root = root.child(above_bar(Tray::Ink, ink_tray(&s.hub, &style)).anchored("ink", Side::Top, Align::Center, BAR_PADDING));
     }
     if revealed && s.tray == Some(Tray::Volume) {
-        root = root.child(volume_tray(s.hub.sound_on(), settings.volume).anchored("sound", Side::Top, Align::Center, 18.0));
+        root = root.child(above_bar(Tray::Volume, volume_tray(s.hub.sound_on(), settings.volume)).anchored("sound", Side::Top, Align::Center, BAR_PADDING));
     }
 
     // The pointer, on top of everything.
     if let Some(p) = s.pointer
         && s.current
         && !s.hand_hidden
-        && !s.over_volume
+        && !s.over_bar
+        && !s.over_tray
     {
         if style == hands::LASER {
             root = laser(root, s, p, settings.size);
@@ -513,10 +525,13 @@ fn toolbar(s: &Screen, style: &str, settings: &Settings) -> El {
     if !styles.iter().any(|id| id == style) {
         styles.push(style.to_string());
     }
-    let mut bar = row().key("toolbar").hit().cursor(Cursor::Hidden).padding(8.0).gap(6.0).radius(18.0)
+    let mut bar = row().key("toolbar").hit().cursor(Cursor::Default).padding(BAR_PADDING).gap(6.0).radius(18.0)
         .fill(GLASS).border(1.0, EDGE).shadow(10.0, 30.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.35 })
         .transition(Transition::offset(0.0, 18.0).combined(Transition::scale(0.96)).combined(Transition::opacity()))
         .on_layout(|s: &mut Screen, r| s.bar = Some(r))
+        // Takes the clicks between the buttons: the screen under it would draw.
+        .on_press(|_: &mut Screen| {})
+        .on_hover_change(|s: &mut Screen, on, _| s.over_bar = on)
         .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx));
     for id in styles {
         let selected = id == style;
@@ -564,7 +579,7 @@ fn toolbar(s: &Screen, style: &str, settings: &Settings) -> El {
 }
 
 fn tool_button(key: &str, selected: bool) -> El {
-    let mut b = el().key(key).size(42.0, 42.0).radius(12.0).center().hit().cursor(Cursor::Hidden)
+    let mut b = el().key(key).size(42.0, 42.0).radius(12.0).center().hit().cursor(Cursor::Default)
         .hover(Color::WHITE.alpha(0.08)).press_scale(0.88);
     if selected {
         // One highlight that glides from the old choice to the new one.
@@ -579,16 +594,27 @@ fn ink_dot(color: Color, size: f32) -> El {
         .shadow(1.5, 4.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.4 })
 }
 
+/// A tray and the gap under it, down to the toolbar.
+fn above_bar(tray: Tray, content: El) -> El {
+    col().key(format!("tray-{tray:?}")).hit().cursor(Cursor::Default).pb(TRAY_GAP)
+        .on_press(|_: &mut Screen| {})
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::scale(0.9)).combined(Transition::opacity()))
+        .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx))
+        .on_hover_change(move |s: &mut Screen, on, tx| {
+            s.over_tray = on;
+            s.hover_tray(tray, on, tx);
+        })
+        .child(content)
+}
+
 /// The colours for the pointer in use: its own, then the others.
 fn ink_tray(hub: &Hub, style: &str) -> El {
     let picked = hub.picked_ink(style);
-    let mut r = row().key("ink-tray").hit().cursor(Cursor::Hidden).padding(6.0).gap(2.0).radius(15.0)
+    let mut r = row().key("ink-tray").padding(6.0).gap(2.0).radius(15.0)
         .fill(GLASS).border(1.0, EDGE).shadow(8.0, 22.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.3 })
-        .transition(Transition::offset(0.0, 8.0).combined(Transition::scale(0.9)).combined(Transition::opacity())).center_y()
-        .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx))
-        .on_hover_change(|s: &mut Screen, on, tx| s.hover_tray(Tray::Ink, on, tx));
+        .center_y();
     let dot = |key: &str, rgb: u32, ink: Option<u32>| {
-        let mut b = el().key(format!("ink-{key}")).size(32.0, 32.0).radius(16.0).center().hit().cursor(Cursor::Hidden)
+        let mut b = el().key(format!("ink-{key}")).size(32.0, 32.0).radius(16.0).center().hit().cursor(Cursor::Default)
             .hover(Color::WHITE.alpha(0.08)).press_scale(0.85);
         if ink == picked {
             b = b.child(el().matched("ink-selection").size(32.0, 32.0).radius(16.0).fill(Color::WHITE.alpha(0.2))
@@ -609,8 +635,7 @@ fn ink_tray(hub: &Hub, style: &str) -> El {
     r
 }
 
-/// Above the speaker button: a slider for the volume. The hand steps aside here, so it hides
-/// nothing, and the real cursor shows.
+/// Above the speaker button: a slider for the volume.
 fn volume_tray(on: bool, volume: f32) -> El {
     let (w, h, k, bar) = (150.0, 26.0, 16.0, 4.0);
     let travel = w - k;
@@ -632,14 +657,8 @@ fn volume_tray(on: bool, volume: f32) -> El {
         .child(el().size(k / 2.0 + shown * travel, bar).pin(Some(0.0), Some((h - bar) / 2.0), None, None).radius(bar / 2.0).fill(Color::WHITE.alpha(0.9)))
         .child(el().size(k, k).pin(Some(shown * travel), Some((h - k) / 2.0), None, None).radius(k / 2.0).fill(Color::WHITE)
             .shadow(1.0, 3.0, Color::BLACK.alpha(0.35)));
-    row().key("volume-tray").hit().cursor(Cursor::Default).padding(6.0).px(12.0).gap(10.0).center_y().radius(15.0)
+    row().key("volume-tray").padding(6.0).px(12.0).gap(10.0).center_y().radius(15.0)
         .fill(GLASS).border(1.0, EDGE).shadow(8.0, 22.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.3 })
-        .transition(Transition::offset(0.0, 8.0).combined(Transition::scale(0.9)).combined(Transition::opacity()))
-        .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx))
-        .on_hover_change(|s: &mut Screen, on, tx| {
-            s.over_volume = on;
-            s.hover_tray(Tray::Volume, on, tx);
-        })
         .child(slider)
         .child(text(format!("{:.0} %", shown * 100.0)).w(40.0).font(rune::tok::TextStyle::new(12.5, 600.0)).color(Color::WHITE.alpha(0.75)))
 }
@@ -807,7 +826,6 @@ mod tests {
         let (hub, mut rt) = overlay(Settings { pointer: hands::LASER.into(), laser_sound: true, ..Default::default() });
         hover(&mut rt, "sound");
         assert!(rt.find("volume-tray").is_some(), "the pointer on the speaker opens the volume");
-        assert!(rt.find("laser").is_some(), "the pointer shows on the toolbar");
 
         assert!(hub.sound_on());
         click(&mut rt, "sound");
@@ -819,7 +837,6 @@ mod tests {
         let y = sy + 13.0;
         rt.pointer_move(sx + sw * 0.9, y);
         frames(&mut rt, 10);
-        assert!(rt.find("laser").is_none(), "the pointer steps aside on the volume");
         rt.pointer_down(sx + sw * 0.9, y);
         rt.pointer_move(sx + sw * 0.3, y);
         rt.pointer_up(sx + sw * 0.3, y);
@@ -829,7 +846,64 @@ mod tests {
 
         away(&mut rt);
         assert!(rt.find("volume-tray").is_none(), "the volume goes once the pointer left");
-        assert!(rt.find("laser").is_some(), "and the pointer is back");
+    }
+
+    #[test]
+    fn on_the_toolbar_the_real_cursor_shows_instead_of_the_hand() {
+        // The laser dot: the hands' pictures load in the background.
+        let (_hub, mut rt) = overlay(Settings { pointer: hands::LASER.into(), ..Default::default() });
+        let real = |rt: &Runtime<Screen>, at: &str| {
+            assert_eq!(rt.cursor(), Cursor::Default, "{at}: the real cursor shows");
+            assert!(rt.find("laser").is_none(), "{at}: the pointer steps aside");
+        };
+        let pointer = |rt: &Runtime<Screen>, at: &str| {
+            assert_eq!(rt.cursor(), Cursor::Hidden, "{at}: no real cursor");
+            assert!(rt.find("laser").is_some(), "{at}: the pointer shows");
+        };
+        away(&mut rt);
+        pointer(&rt, "on the screen");
+        for key in ["style-glove", "sound", "exit"] {
+            hover(&mut rt, key);
+            real(&rt, key);
+        }
+        let [bx, by, _, _] = rt.presented("toolbar").unwrap().0;
+        rt.pointer_move(bx + 4.0, by + 25.0);
+        frames(&mut rt, 2);
+        real(&rt, "between the buttons");
+        rt.pointer_down(bx + 4.0, by + 25.0);
+        rt.pointer_up(bx + 4.0, by + 25.0);
+        frames(&mut rt, 2);
+        rt.update(|s, _| assert!(s.ripples.is_empty() && s.strokes.is_empty(), "a click there doesn't reach the screen"));
+
+        // From the ink button up to its colours, without a blink on the way.
+        hover(&mut rt, "ink");
+        frames(&mut rt, 40);
+        let (x, y) = rt.find("ink").unwrap();
+        let (_, top) = rt.find("ink-tray").unwrap();
+        for step in 0..=(y - top) as i32 {
+            rt.pointer_move(x, y - step as f32);
+            frames(&mut rt, 1);
+            real(&rt, "on the way to the colours");
+        }
+        // Over to the speaker: the other tray opens, also on the way up to it.
+        hover(&mut rt, "sound");
+        frames(&mut rt, 40);
+        assert!(rt.find("volume-tray").is_some() && rt.find("ink-tray").is_none(), "the volume is open");
+        let (x, y) = rt.find("volume-tray").unwrap();
+        rt.pointer_move(x, y);
+        frames(&mut rt, 40);
+        assert!(rt.find("volume-tray").is_some() && rt.find("ink-tray").is_none(), "and stays open");
+        real(&rt, "on the volume");
+        hover(&mut rt, "ink");
+        frames(&mut rt, 40);
+
+        click(&mut rt, "ink-red");
+        frames(&mut rt, 40);
+        pointer(&rt, "with a colour picked the tray is gone");
+
+        hover(&mut rt, "sound");
+        away(&mut rt);
+        pointer(&rt, "back on the screen");
     }
 
     #[test]
