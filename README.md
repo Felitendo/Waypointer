@@ -23,8 +23,9 @@
   <img src="res/screenshots/pointer.png" alt="The lavender hand on its stick points at a row of the Waypointer settings" width="720">
 </p>
 
-Turn it on and your cursor becomes a toy hand on a stick. Click to tap, drag to draw, and
-nothing underneath gets clicked. Great for screen shares, recordings and presentations.
+Turn it on and your cursor becomes a pencil or a toy hand on a stick. Click to tap, drag to
+draw, and nothing underneath gets clicked. Great for screen shares, recordings and
+presentations.
 
 ## Install
 
@@ -104,29 +105,37 @@ from then on (switch that off in the settings).
 | **Ctrl+Alt+X** | Clear the drawing |
 | **Esc** | Clear everything and turn the pointer off |
 
-While the pointer is on, a small toolbar at the bottom of the screen lets you pick one of 36
-hands or a laser dot, or exit. The ink button does what a double tap on Shift does: your clicks
-reach the windows and the hand stays, until you click it or double-tap again. Click the speaker
-to mute the tap sound. Rest the pointer on either to pick the ink colour or set the volume.
-Every pointer keeps its own colour. On the toolbar and the panels you get your normal cursor
-back.
+The pointer at first is a pencil, about as small as your mouse cursor. What you write with it
+stays until you clear it, and a click leaves a dot, as on an i. Lines from a hand or the laser
+dot fade after a few seconds.
 
 <p align="center">
-  <img src="res/screenshots/toolbar.png" alt="The toolbar with its pointers, the ink button, the speaker and the close button, and the ink colours open above it" width="527">
+  <img src="res/screenshots/pencil.png" alt="The small pencil has written hi in blue and underlined it" width="640">
+</p>
+
+While the pointer is on, a small toolbar at the bottom of the screen lets you pick the pencil,
+one of 36 hands or a laser dot, or exit. The ink button does what a double tap on Shift does:
+your clicks reach the windows and the hand stays, until you click it or double-tap again. Click
+the speaker to mute the tap sound. Rest the pointer on either to pick the ink colour or set the
+volume. Every pointer keeps its own colour. On the toolbar and the panels you get your normal
+cursor back.
+
+<p align="center">
+  <img src="res/screenshots/toolbar.png" alt="The toolbar with its pointers, the ink button, the speaker and the close button, and the pencil's colours open above it" width="580">
 </p>
 
 You can make your own hand too: describe it, let ChatGPT or another image tool draw it, and
 pick the PNG. Waypointer checks it and puts it on a stick.
 
 <p align="center">
-  <img src="res/screenshots/settings.png" alt="The Pointers page of the settings: the toolbar's pointers, all 37 to pick from, and the colours of the Cursor glove" width="640">
+  <img src="res/screenshots/settings.png" alt="The Pointers page of the settings: the toolbar's pointers, all 38 to pick from, and the colours of the Cursor glove" width="640">
 </p>
 
 Every setting is in the settings window: shortcuts, which key clicks for real, the toolbar,
 the pointer size, the ink, the tap sound and its volume. On the **Pointers** page you drag
 pointers into the toolbar, out of it, or into a new order. Click one to pick the colour it
-draws in. On the **Drawing** page you pick the ink, how long drawings stay, and whether a ring
-spreads where you click.
+draws in. On the **Drawing** page you pick the ink, how long drawings stay (with the pencil and
+with the others), and whether a ring spreads where you click.
 
 On the **Appearance** page you set the pointer's size and its shadow, and where the stick of the
 hands comes from: the left, the middle or the right. You can also turn the stick off and keep
@@ -137,7 +146,7 @@ just the hand.
 </p>
 
 <p align="center">
-  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the ink colour, the ring where you click, and how long drawings stay" width="640">
+  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the pencil's ink colour, the ring where you click, and how long drawings stay" width="640">
 </p>
 
 ## Desktops
@@ -165,7 +174,7 @@ waypointer toggle
 |---|---|
 | `on`, `off`, `toggle` | Turn the pointer on, off, or flip it |
 | `clear` | Clear the drawing |
-| `style <id>` | Switch to a hand (or `laser`) and turn the pointer on |
+| `style <id>` | Switch to a pointer (`pencil`, `laser` or a hand) and turn it on |
 | `sound on`, `off`, `toggle` | Tap sound for the current pointer |
 | `volume <0-100>` | Volume of the tap sound, in percent |
 | `settings` | Open the settings |

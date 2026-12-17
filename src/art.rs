@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use image::RgbaImage;
 use rune::Pixels;
 
+use crate::arm;
 use crate::hands::{self, Metrics, Picture};
 
 pub struct Art {
@@ -49,9 +50,16 @@ impl Art {
     }
 }
 
-/// Pictures are scaled in steps, so a size change makes a new one only now and then.
-pub fn picture_px(points: f32, scale: f32) -> u32 {
-    ((points * scale / 64.0).ceil() as u32).max(1) * 64
+/// How big to make a pointer's picture for a size, on a screen `height` points tall. Pictures
+/// are scaled in steps, so a size change makes a new one only now and then.
+pub fn picture_px(id: &str, size: f32, height: f32, scale: f32) -> u32 {
+    let (points, step) = if id == hands::PENCIL {
+        (arm::PENCIL * size / arm::DEFAULT_SIZE, 8.0)
+    } else {
+        // The hand is about a third of its picture.
+        (size * height / 0.34, 64.0)
+    };
+    ((points * scale / step).ceil().max(1.0) * step) as u32
 }
 
 #[derive(Default)]

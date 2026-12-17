@@ -61,6 +61,8 @@ pub struct Settings {
     pub shadow: bool,
     pub stick: Stick,
     pub fade_seconds: f64,
+    /// The same for what the pencil draws.
+    pub pencil_fade_seconds: f64,
     pub hand_sound: bool,
     pub laser_sound: bool,
     pub tap_sound: String,
@@ -88,11 +90,12 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             version: VERSION,
-            pointer: "lavender".into(),
+            pointer: hands::PENCIL.into(),
             size: crate::arm::DEFAULT_SIZE,
             shadow: true,
             stick: Stick::Right,
             fade_seconds: 3.0,
+            pencil_fade_seconds: 0.0,
             hand_sound: true,
             laser_sound: false,
             tap_sound: "thock".into(),
@@ -160,6 +163,11 @@ impl Settings {
             ..Settings::default()
         };
     }
+
+    /// After how many seconds a drawing fades, the pencil's or another pointer's; 0 keeps it.
+    pub fn fade(&self, pencil: bool) -> f64 {
+        if pencil { self.pencil_fade_seconds } else { self.fade_seconds }
+    }
 }
 
 const VERSION: u64 = 1;
@@ -177,6 +185,10 @@ fn upgrade(file: &mut serde_json::Value) {
         && let Some(inks) = file.entry("inks").or_insert_with(|| serde_json::json!({})).as_object_mut()
     {
         inks.insert(pointer, ink.2.into());
+    }
+    // A toolbar the user never changed gets the pencil.
+    if file.get("pinned").is_some_and(|p| *p == serde_json::json!(["lavender", "glove", "coral", "plush", "robot", "laser"])) {
+        file.remove("pinned");
     }
     file.insert("version".into(), VERSION.into());
 }
@@ -238,16 +250,25 @@ mod tests {
     fn reset_keeps_the_one_time_flags() {
         let mut s = Settings { pointer: "robot".into(), welcome_shown: true, ..Settings::default() };
         s.reset();
-        assert_eq!(s.pointer, "lavender");
+        assert_eq!(s.pointer, "pencil");
         assert!(s.welcome_shown);
     }
 
     #[test]
-    fn a_file_from_0_1_keeps_its_ink() {
-        let old = r#"{"pointer": "glove", "ink": "red", "inks": {"lavender": 1, "glove": 2}}"#;
+    fn a_file_from_0_1_keeps_its_ink_and_gets_the_pencil() {
+        let old = r#"{"pointer": "glove", "ink": "red", "inks": {"lavender": 1, "glove": 2}, "pinned": ["lavender", "glove", "coral", "plush", "robot", "laser"]}"#;
         let s = Settings::parse(old.as_bytes()).unwrap();
+        assert_eq!(s.pointer, "glove", "the pointer in use stays");
         assert_eq!(s.inks.get("glove"), Some(&hands::RED), "it drew red and still does");
         assert_eq!(s.inks.get("lavender"), Some(&1), "the others have their own");
-        assert!(Settings::parse(br#"{"ink": "match"}"#).unwrap().inks.is_empty());
+        assert_eq!(s.pinned, hands::DEFAULT_PINNED);
+
+        let mut s = Settings { pointer: "glove".into(), ..Settings::default() };
+        s.pinned.remove(0);
+        let again = Settings::parse(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(again, s, "a pencil taken out of the toolbar stays out");
+        let own = Settings::parse(br#"{"pinned": ["robot"], "ink": "match"}"#).unwrap();
+        assert_eq!(own.pinned, ["robot"], "a toolbar of the user's own stays");
+        assert!(own.inks.is_empty());
     }
 }

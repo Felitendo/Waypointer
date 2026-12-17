@@ -861,14 +861,19 @@ const PREVIEW: [f32; 2] = [400.0, 190.0];
 const PREVIEW_SCREEN: [f32; 2] = [1333.0, 750.0];
 
 /// A live preview: the hand as it comes onto a screen, the side of its stick and its shadow
-/// too. The fingertip is near the top, the hand in the middle.
+/// too. The fingertip is near the top, the hand in the middle. The pencil is as small as it is.
 fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
     let stage = el().key("preview-hand").size(PREVIEW[0], PREVIEW[1]);
     let [w, h] = PREVIEW_SCREEN;
     // One picture for all sizes.
-    let px = crate::art::picture_px(settings::SIZE_RANGE.1 * h / 0.34, 1.0 / p.hair);
+    let px = crate::art::picture_px(style, settings::SIZE_RANGE.1, h, 1.0 / p.hair);
     let hub = s.hub.clone();
     let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return stage };
+    if style == hands::PENCIL {
+        let half = arm::PENCIL * st.size / arm::DEFAULT_SIZE / 3.0;
+        let pose = arm::pencil(&art.metrics, st.size, PREVIEW[0] / 2.0 - half, PREVIEW[1] / 2.0 - half, 0.0);
+        return crate::overlay::posed(stage, &art, &pose, st);
+    }
     let motion = Motion { stick: st.stick, ..Motion::default() };
     let (cx, cy) = (w / 2.0, h * 0.45);
     let mut pose = arm::pose(&art.metrics, st.size, w, h, cx, cy, &motion);
@@ -904,8 +909,10 @@ fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
 // --- Drawing --------------------------------------------------------------------------------
 
 fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
-    let fade = FADES.iter().position(|f| (f.0 - st.fade_seconds).abs() < 0.01).unwrap_or(2);
     let labels: Vec<&str> = FADES.iter().map(|f| tr(f.1)).collect();
+    let fade = |key, seconds: f64, pick| {
+        segmented(p, key, &labels, FADES.iter().position(|f| (f.0 - seconds).abs() < 0.01).unwrap_or(2), 300.0, true, pick)
+    };
     let style = s.hub.style();
     page(p, tr("Drawing"))
         .child(card(p, "ink", Some(tr("Ink")), [
@@ -913,7 +920,9 @@ fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
             toggle_row(p, "ripples-row", tr("Ring where you click"), Some(tr("A ring spreads where you click or start a line.")), st.ripples, true,
                 |s| s.hub.change(|st| st.ripples = !st.ripples)),
             setting(p, "fade-row", tr("Drawings fade after"), Some(tr("Or keep them until you clear them.")),
-                segmented(p, "fade", &labels, fade, 300.0, true, |s, i| s.hub.change(|st| st.fade_seconds = FADES[i].0))),
+                fade("fade", st.fade_seconds, |s, i| s.hub.change(|st| st.fade_seconds = FADES[i].0))),
+            setting(p, "pencil-fade-row", tr("With the pencil"), None,
+                fade("pencil-fade", st.pencil_fade_seconds, |s, i| s.hub.change(|st| st.pencil_fade_seconds = FADES[i].0))),
         ]))
         .child(text(tr("Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.")).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3).wrap())
 }
@@ -990,7 +999,7 @@ fn remove_hand(s: &mut Ui, id: &str) {
     s.hub.change(|st| {
         st.pinned.retain(|p| *p != id);
         if st.pointer == id {
-            st.pointer = "lavender".into();
+            st.pointer = hands::PENCIL.into();
         }
     });
     s.hub.set_custom_hands(list);
@@ -1173,6 +1182,7 @@ mod tests {
     #[test]
     fn the_stick_comes_from_any_side_or_goes() {
         let (hub, mut rt) = pointers_page();
+        hub.pick("lavender");
         rt.update(|s, _| s.page = Page::Appearance);
         // Its picture is made in the background; the app draws again once it is there.
         for _ in 0..200 {

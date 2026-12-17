@@ -32,7 +32,7 @@ Without a command, Waypointer starts in the system tray.
 Commands (they start Waypointer when it isn't running):
   on, off, toggle      turn the pointer on, off, or flip it
   clear                clear the drawing
-  style <id>           switch to a hand (or laser) and turn the pointer on
+  style <id>           switch to a pointer (pencil, laser or a hand) and turn it on
   sound on|off|toggle  the tap sound of the current pointer
   volume <0-100>       the tap sound's volume in percent
   settings             open the settings

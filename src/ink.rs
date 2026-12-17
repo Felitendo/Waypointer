@@ -33,6 +33,8 @@ pub struct Stroke {
     pub color: rune::Color,
     pub width: f32,
     pub arrow: bool,
+    /// Drawn with the pencil, whose lines fade on their own terms.
+    pub pencil: bool,
     /// When it was finished, on the app clock. `None` while it is drawn.
     pub finished: Option<f64>,
     /// Goes up with every change, so its pictures know to draw again.
@@ -42,7 +44,7 @@ pub struct Stroke {
 impl Stroke {
     pub fn new(start: Point, color: rune::Color, width: f32) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self { id: NEXT.fetch_add(1, Ordering::Relaxed), raw: vec![start], color, width, arrow: false, finished: None, revision: 0 }
+        Self { id: NEXT.fetch_add(1, Ordering::Relaxed), raw: vec![start], color, width, arrow: false, pencil: false, finished: None, revision: 0 }
     }
 
     pub fn add(&mut self, p: Point) {

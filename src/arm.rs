@@ -6,6 +6,11 @@
 use crate::hands::Metrics;
 use crate::settings::Stick;
 
+/// The pencil's length in points at the default size: about as big as a mouse cursor.
+pub const PENCIL: f32 = 26.0;
+/// It leans to the right, as in a hand.
+const PENCIL_TURN: f32 = -0.7;
+
 /// The hand's length as a share of the screen's height, at rest.
 pub const DEFAULT_SIZE: f32 = 0.13;
 const MIN_ROD: f32 = 0.05;
@@ -131,6 +136,30 @@ pub fn pose(m: &Metrics, size: f32, width: f32, height: f32, cx: f32, cy: f32, m
     }
 }
 
+/// The pencil's pose for a cursor at (`cx`, `cy`). It has no stick and is small like a cursor,
+/// on any screen.
+pub fn pencil(m: &Metrics, size: f32, cx: f32, cy: f32, press: f32) -> Pose {
+    let rest = PENCIL * size / DEFAULT_SIZE;
+    let length = rest * (1.0 - 0.06 * press);
+    let part = m.wrist - m.hand_top;
+    let w = length / part * m.aspect;
+    let tip = (m.tip - m.hand_top) / part;
+    let lift = rest * 0.09 * (1.0 - 0.6 * press);
+    Pose {
+        x: cx - m.tip_x * w,
+        y: cy - tip * length,
+        width: w,
+        hand_height: length,
+        rod_length: 0.0,
+        origin: (m.tip_x, tip),
+        turn: PENCIL_TURN,
+        picture_height: rest / part,
+        shadow: (0.5 * lift, lift),
+        shadow_blur: 0.0,
+        shadow_alpha: 0.4,
+    }
+}
+
 /// Where the fingertip of a pose lands on screen.
 #[cfg(test)]
 pub fn fingertip(m: &Metrics, p: &Pose) -> (f32, f32) {
@@ -159,6 +188,17 @@ mod tests {
                 let (tx, ty) = fingertip(&m, &p);
                 assert!((tx - cx).abs() < 1.0 && (ty - cy).abs() < 1.0, "{stick:?}: cursor {cx},{cy} tip {tx},{ty}");
             }
+        }
+    }
+
+    #[test]
+    fn the_pencil_is_as_small_as_a_cursor() {
+        let m = Metrics { rod_end: 0.42, ..metrics() };
+        for press in [0.0, 1.0] {
+            let p = pencil(&m, DEFAULT_SIZE, 700.0, 450.0, press);
+            let (tx, ty) = fingertip(&m, &p);
+            assert!((tx - 700.0).abs() < 0.01 && (ty - 450.0).abs() < 0.01, "its tip is on the cursor: {tx},{ty}");
+            assert!(p.rod_length == 0.0 && p.height() > 20.0 && p.height() < 32.0, "{p:?}");
         }
     }
 

@@ -38,7 +38,7 @@ written in Rust and drawn with [Rune](https://github.com/anomalyco/rune) (pinned
 - `src/platform.rs`: D-Bus: the API, KGlobalAccel, KWin scripts, lock and sleep.
 - `src/keystate.rs`: Alt, Ctrl, Shift from KWin's keystate protocol (`protocols/keystate.xml`).
 - `src/tray.rs`, `src/sound.rs`: the tray icon and the tap sound.
-- `assets/`: TinyHand's hands and sounds. `res/`: desktop file, icons, README screenshots.
+- `assets/`: TinyHand's hands and sounds, and the pencil. `res/`: desktop file, icons, README screenshots.
 
 ## Releases
 

@@ -1,12 +1,14 @@
-//! The pointers: the built-in hands, the user's own hands and the laser dot. A hand picture is a
-//! hand on a stick on a transparent background; where its parts are is found from its
-//! transparency, so any such picture works.
+//! The pointers: the pencil, the built-in hands, the user's own hands and the laser dot. A hand
+//! picture is a hand on a stick on a transparent background; where its parts are is found from
+//! its transparency, so any such picture works.
 
 use image::{RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub const LASER: &str = "laser";
+/// The pointer at first. It writes: its lines stay and a click leaves a dot.
+pub const PENCIL: &str = "pencil";
 
 /// Where the parts of a hand picture are, as fractions of its height (from the top) and width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,7 +20,7 @@ pub struct Metrics {
     pub tip: f32,
     /// Where the hand ends and the stick starts.
     pub wrist: f32,
-    /// Where the stick ends, or a handle starts.
+    /// Where the stick ends, or a handle starts. The pencil has no stick: it ends at the wrist.
     pub rod_end: f32,
     pub tip_x: f32,
     pub rod_x: f32,
@@ -51,7 +53,7 @@ impl Metrics {
         let rod_w = counts[(h - 1).min(wrist + h / 50)];
         let last_row = counts.iter().rposition(|&c| c > 0).unwrap_or(h - 1);
         let from = (h - 1).min(wrist + h / 33);
-        let rod_end = (from..h).find(|&y| counts[y] as f32 > 1.8 * rod_w as f32).unwrap_or(last_row);
+        let rod_end = (from..h).find(|&y| counts[y] as f32 > 1.8 * rod_w as f32).unwrap_or(last_row).max(wrist);
         let (mut min_x, mut max_x) = (w, 0);
         for y in top..wrist {
             for x in 0..w {
@@ -73,7 +75,7 @@ impl Metrics {
             hand_min_x: min_x as f32 / w as f32,
             hand_max_x: max_x as f32 / w as f32,
         };
-        (m.rod_end > m.wrist && m.wrist > m.hand_top).then_some(m)
+        (m.wrist > m.hand_top).then_some(m)
     }
 }
 
@@ -86,8 +88,10 @@ pub struct BuiltIn {
 const PURPLE: u32 = 0x8754F2;
 pub const RED: u32 = 0xFF291F;
 
-/// The same hands, names and ink colours as TinyHand for macOS, but the white glove draws white.
+/// The pencil, then the same hands, names and ink colours as TinyHand for macOS, but the white
+/// glove draws white.
 pub const BUILT_IN: &[BuiltIn] = &[
+    BuiltIn { id: PENCIL, title: n!("Pencil"), ink: 0x0A84FF },
     BuiltIn { id: "lavender", title: n!("Lavender toy"), ink: PURPLE },
     BuiltIn { id: "glove", title: n!("Cursor glove"), ink: 0xFFFFFF },
     BuiltIn { id: "coral", title: n!("Coral vinyl"), ink: RED },
@@ -126,7 +130,7 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn { id: "cookie", title: n!("Gingerbread"), ink: 0x9A5E2C },
 ];
 
-pub const DEFAULT_PINNED: &[&str] = &["lavender", "glove", "coral", "plush", "robot", LASER];
+pub const DEFAULT_PINNED: &[&str] = &[PENCIL, "lavender", "glove", "coral", "plush", "robot", LASER];
 pub const MAX_PINNED: usize = 8;
 
 /// One of the user's own hands, as listed in hands.json (the same file TinyHand writes).
@@ -274,8 +278,13 @@ mod tests {
         for hand in BUILT_IN {
             let p = Picture::load(hand.id).unwrap_or_else(|| panic!("{} missing", hand.id));
             let m = p.metrics;
-            assert!(m.tip < m.wrist && m.wrist < m.rod_end && m.rod_end <= 1.0, "{}: {m:?}", hand.id);
-            assert!(m.wrist < 0.7, "{}: hand in the top part", hand.id);
+            assert!(m.tip < m.wrist && m.rod_end <= 1.0, "{}: {m:?}", hand.id);
+            if hand.id == PENCIL {
+                assert!(m.wrist == m.rod_end, "the pencil has no stick: {m:?}");
+            } else {
+                assert!(m.wrist < m.rod_end, "{}: {m:?}", hand.id);
+                assert!(m.wrist < 0.7, "{}: hand in the top part", hand.id);
+            }
             assert!(m.tip_x > 0.2 && m.tip_x < 0.8 && m.rod_x > 0.3 && m.rod_x < 0.7, "{}: {m:?}", hand.id);
             let hand_part = p.part(false, 256);
             assert!((hand_part.height() as f32 - (m.wrist - m.hand_top) * 256.0).abs() <= 2.0);

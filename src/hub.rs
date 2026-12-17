@@ -183,7 +183,7 @@ impl Hub {
     }
 
     pub fn valid_style(&self, id: &str) -> String {
-        if self.is_style(id) { id.to_string() } else { "lavender".to_string() }
+        if self.is_style(id) { id.to_string() } else { hands::PENCIL.to_string() }
     }
 
     pub fn pinned(&self) -> Vec<String> {

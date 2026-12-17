@@ -4,10 +4,10 @@
 //! into tiles of a fixed size that Rune shows as pictures. While a line grows, only the tiles
 //! at its end are drawn again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rune::{Color, Pixels};
-use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Transform};
+use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, Transform};
 
 use crate::ink::{self, Cubic, Point, Stroke};
 
@@ -19,7 +19,8 @@ pub const TILE: u32 = 256;
 /// widest first.
 const SHADOW_OFFSET: Point = [1.0, 1.6];
 const SHADOW: [(f32, f32); 3] = [(3.2, 0.045), (1.6, 0.06), (0.4, 0.08)];
-/// A faint glow in the line's own colour: extra width and alpha per pass, widest first.
+/// A faint glow in the line's own colour: extra width and alpha per pass, widest first. Not
+/// for the pencil.
 const GLOW: [(f32, f32); 3] = [(12.0, 0.03), (7.0, 0.05), (3.5, 0.08)];
 
 /// `[x0, y0, x1, y1]` in points.
@@ -51,28 +52,70 @@ impl StrokeTiles {
             bounds(&curve, &head, end)
         } else {
             let from = self.curves.saturating_sub(ink::UNSTABLE).min(curve.len());
-            union(self.tail, bounds(&curve[from..], &head, end))
+            let new = bounds(&curve[from..], &head, end);
+            self.tail.map_or(new, |tail| union(tail, new))
         };
-        self.tail = bounds(&curve[curve.len().saturating_sub(ink::UNSTABLE)..], &head, end);
+        self.tail = Some(bounds(&curve[curve.len().saturating_sub(ink::UNSTABLE)..], &head, end));
         self.curves = curve.len();
         self.revision = Some(stroke.revision);
         self.scale = scale;
 
-        let Some(dirty) = dirty else { return };
-        let reach = reach(stroke.width);
-        let side = TILE as f32 / scale;
-        let tile = |v: f32| (v / side).floor() as i32;
-        for ty in tile(dirty[1] - reach)..=tile(dirty[3] + reach) {
-            for tx in tile(dirty[0] - reach)..=tile(dirty[2] + reach) {
-                match draw_tile(stroke, &curve, &head, scale, tx, ty) {
-                    Some(rgba) => self.tiles.entry((tx, ty)).or_default().set(TILE, TILE, rgba),
-                    None => {
-                        self.tiles.remove(&(tx, ty));
-                    }
+        for (tx, ty) in tiles_in(dirty, reach(stroke.width), scale) {
+            match draw_tile(stroke, &curve, &head, scale, tx, ty) {
+                Some(line) => self.tiles.entry((tx, ty)).or_default().set(TILE, TILE, straight(line.take())),
+                None => {
+                    self.tiles.remove(&(tx, ty));
                 }
             }
         }
     }
+}
+
+/// The finished lines that stay, all in one set of pictures. However much is written, there are
+/// never more of them than fit on the screen.
+#[derive(Default)]
+pub struct KeptTiles {
+    pub tiles: BTreeMap<(i32, i32), Pixels>,
+    paint: BTreeMap<(i32, i32), Pixmap>,
+    /// The lines in there, in order.
+    ids: Vec<u64>,
+    scale: f32,
+}
+
+impl KeptTiles {
+    /// Adds the lines that are new since the last call, or starts over when one is gone.
+    pub fn update(&mut self, strokes: &[&Stroke], scale: f32) {
+        let same = self.scale == scale && self.ids.len() <= strokes.len() && self.ids.iter().zip(strokes).all(|(id, s)| *id == s.id);
+        if !same {
+            *self = KeptTiles { scale, ..KeptTiles::default() };
+        }
+        let mut changed = BTreeSet::new();
+        for stroke in &strokes[self.ids.len()..] {
+            self.ids.push(stroke.id);
+            let (curve, head) = (stroke.curve(), stroke.head());
+            for (tx, ty) in tiles_in(bounds(&curve, &head, stroke.end()), reach(stroke.width), scale) {
+                let Some(line) = draw_tile(stroke, &curve, &head, scale, tx, ty) else { continue };
+                match self.paint.get_mut(&(tx, ty)) {
+                    Some(under) => under.draw_pixmap(0, 0, line.as_ref(), &PixmapPaint::default(), Transform::identity(), None),
+                    None => {
+                        self.paint.insert((tx, ty), line);
+                    }
+                }
+                changed.insert((tx, ty));
+            }
+        }
+        for at in changed {
+            self.tiles.entry(at).or_default().set(TILE, TILE, straight(self.paint[&at].data().to_vec()));
+        }
+    }
+}
+
+/// The tiles that paint reaching `reach` past `area` can touch.
+fn tiles_in(area: Rect, reach: f32, scale: f32) -> impl Iterator<Item = (i32, i32)> {
+    let side = TILE as f32 / scale;
+    let tile = move |v: f32| (v / side).floor() as i32;
+    let (x0, x1) = (tile(area[0] - reach), tile(area[2] + reach));
+    (tile(area[1] - reach)..=tile(area[3] + reach)).flat_map(move |ty| (x0..=x1).map(move |tx| (tx, ty)))
 }
 
 /// How far a line's paint reaches past its middle, shadow and glow included.
@@ -80,8 +123,8 @@ fn reach(width: f32) -> f32 {
     width * 0.5 + (SHADOW[0].0 * 0.5 + SHADOW_OFFSET[1]).max(GLOW[0].0 * 0.5) + 2.0
 }
 
-/// One tile of a stroke, as straight-alpha RGBA, or `None` when nothing of it shows there.
-fn draw_tile(stroke: &Stroke, curve: &[Cubic], head: &[[Point; 2]], scale: f32, tx: i32, ty: i32) -> Option<Vec<u8>> {
+/// One tile of a stroke, or `None` when nothing of it shows there.
+fn draw_tile(stroke: &Stroke, curve: &[Cubic], head: &[[Point; 2]], scale: f32, tx: i32, ty: i32) -> Option<Pixmap> {
     let side = TILE as f32 / scale;
     let reach = reach(stroke.width);
     let area = [tx as f32 * side - reach, ty as f32 * side - reach, (tx + 1) as f32 * side + reach, (ty + 1) as f32 * side + reach];
@@ -125,7 +168,8 @@ fn draw_tile(stroke: &Stroke, curve: &[Cubic], head: &[[Point; 2]], scale: f32, 
         pen.width = stroke.width + extra;
         pixmap.stroke_path(&path, &paint, &pen, shadow_at, None);
     }
-    for (extra, alpha) in GLOW {
+    let glow: &[_] = if stroke.pencil { &[] } else { &GLOW };
+    for &(extra, alpha) in glow {
         paint.set_color(skia_color(stroke.color, alpha)?);
         pen.width = stroke.width + extra;
         pixmap.stroke_path(&path, &paint, &pen, at, None);
@@ -137,7 +181,7 @@ fn draw_tile(stroke: &Stroke, curve: &[Cubic], head: &[[Point; 2]], scale: f32, 
     if pixmap.data().as_chunks::<4>().0.iter().all(|px| px[3] == 0) {
         return None;
     }
-    Some(straight(pixmap.take()))
+    Some(pixmap)
 }
 
 /// A curve lies inside the box of its four points.
@@ -147,19 +191,16 @@ fn cubic_bounds(c: &Cubic) -> Rect {
     [xs.iter().copied().fold(f32::MAX, f32::min), ys.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max), ys.iter().copied().fold(f32::MIN, f32::max)]
 }
 
-fn bounds(curve: &[Cubic], head: &[[Point; 2]], end: Point) -> Option<Rect> {
+fn bounds(curve: &[Cubic], head: &[[Point; 2]], end: Point) -> Rect {
     let mut r = [end[0], end[1], end[0], end[1]];
     for b in curve.iter().map(cubic_bounds).chain(head.iter().map(|[a, b]| [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])) {
-        r = [r[0].min(b[0]), r[1].min(b[1]), r[2].max(b[2]), r[3].max(b[3])];
+        r = union(r, b);
     }
-    Some(r)
+    r
 }
 
-fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]),
-        (a, b) => a.or(b),
-    }
+fn union(a: Rect, b: Rect) -> Rect {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
@@ -207,6 +248,20 @@ mod tests {
     }
 
     #[test]
+    fn the_pencil_does_not_glow() {
+        let mut s = line(&[[20.0, 100.0], [200.0, 100.0]]);
+        // The brightest pixel beside the white line. Its shadow is black.
+        let beside = |s: &Stroke| {
+            let tile = draw_tile(s, &s.curve(), &s.head(), 1.0, 0, 0).unwrap();
+            assert_eq!(tile.pixel(100, 100).unwrap().red(), 255, "the line itself");
+            (80..96).chain(105..120).map(|y| tile.pixel(100, y).unwrap().red()).max()
+        };
+        assert!(beside(&s) > Some(0), "a hand's line glows");
+        s.pencil = true;
+        assert_eq!(beside(&s), Some(0));
+    }
+
+    #[test]
     fn growing_draws_only_the_end_again() {
         let points: Vec<Point> = (0..200).map(|i| [10.0 + i as f32 * 3.0, 100.0]).collect();
         let mut s = line(&points[..150]);
@@ -220,5 +275,22 @@ mod tests {
         tiles.update(&s, 1.0);
         assert_eq!(format!("{:?}", tiles.tiles[&(0, 0)]), generation, "the start's tile stays as it was");
         assert!(tiles.tiles.contains_key(&(2, 0)), "the new end got its tile");
+    }
+
+    #[test]
+    fn lines_that_stay_share_their_pictures() {
+        let words: Vec<Stroke> = (0..60).map(|i| line(&[[20.0 + i as f32 * 3.0, 40.0], [24.0 + i as f32 * 3.0, 80.0]])).collect();
+        let all: Vec<&Stroke> = words.iter().collect();
+        let mut kept = KeptTiles::default();
+        kept.update(&all[..59], 1.0);
+        assert_eq!(kept.tiles.len(), 1, "all in one tile");
+        let shows = |kept: &KeptTiles, x: u32| kept.paint.get(&(0, 0)).is_some_and(|p| p.pixel(x, 60).is_some_and(|px| px.alpha() == 255));
+        assert!(shows(&kept, 22));
+        kept.update(&all, 1.0);
+        assert!(shows(&kept, 22) && shows(&kept, 199), "a new line joins the others");
+        kept.update(&all[50..], 1.0);
+        assert!(!shows(&kept, 22) && shows(&kept, 199), "a line that is gone is gone from the picture");
+        kept.update(&[], 1.0);
+        assert!(kept.tiles.is_empty(), "cleared");
     }
 }

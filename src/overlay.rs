@@ -16,7 +16,7 @@ use crate::art::Art;
 use crate::hands;
 use crate::hub::Hub;
 use crate::ink::{self, Stroke};
-use crate::raster::{self, StrokeTiles};
+use crate::raster::{self, KeptTiles, StrokeTiles};
 use crate::settings::{Settings, Stick};
 
 const BAR_GAP: f32 = 14.0;
@@ -81,6 +81,8 @@ pub struct Screen {
     last_poll: Option<f64>,
     /// The drawing's pictures, by stroke. Drawn in `view`, which knows the scale.
     pictures: RefCell<HashMap<u64, StrokeTiles>>,
+    /// Those of the finished lines that stay.
+    kept: RefCell<KeptTiles>,
 }
 
 impl Screen {
@@ -114,6 +116,7 @@ impl Screen {
             now: 0.0,
             last_poll: None,
             pictures: RefCell::new(HashMap::new()),
+            kept: RefCell::default(),
         }
     }
 
@@ -253,8 +256,15 @@ impl Screen {
             }
             Phase::Up => {
                 self.moved(at, tx);
-                self.drag_start = None;
                 self.motion.held = false;
+                // A click with the pencil leaves a dot, as on an i.
+                if let Some(start) = self.drag_start.take()
+                    && !self.drawing
+                    && !d.cancelled()
+                    && self.hub.style() == hands::PENCIL
+                {
+                    self.begin(start);
+                }
                 if self.drawing {
                     self.drawing = false;
                     if let Some(stroke) = self.strokes.last_mut() {
@@ -270,10 +280,7 @@ impl Screen {
                     if (at[0] - start[0]).hypot(at[1] - start[1]) < ink::MIN_DRAG {
                         return;
                     }
-                    self.drawing = true;
-                    self.hub.set_drawing(true);
-                    let width = (self.size[1] * 0.0055).max(3.0);
-                    self.strokes.push(Stroke::new(start, self.hub.ink(), width));
+                    self.begin(start);
                 }
                 let arrow = self.arrow;
                 if let Some(stroke) = self.strokes.last_mut() {
@@ -282,6 +289,16 @@ impl Screen {
                 }
             }
         }
+    }
+
+    /// A line starts, in the colour of the pointer in use.
+    fn begin(&mut self, start: [f32; 2]) {
+        self.drawing = true;
+        self.hub.set_drawing(true);
+        let width = (self.size[1] * 0.0055).max(3.0);
+        let mut stroke = Stroke::new(start, self.hub.ink(), width);
+        stroke.pencil = self.hub.style() == hands::PENCIL;
+        self.strokes.push(stroke);
     }
 
     fn revealed(&self, show_toolbar: bool) -> bool {
@@ -316,9 +333,9 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
         changed |= before != (s.motion.grip_x, s.motion.press);
     }
     let count = s.strokes.len();
-    s.strokes.retain(|st| !st.gone(t, settings.fade_seconds));
+    s.strokes.retain(|st| !st.gone(t, settings.fade(st.pencil)));
     changed |= count != s.strokes.len();
-    if s.strokes.iter().any(|st| st.fades_at(settings.fade_seconds).is_some_and(|at| t >= at)) {
+    if s.strokes.iter().any(|st| st.fades_at(settings.fade(st.pencil)).is_some_and(|at| t >= at)) {
         changed = true;
         moving = true;
     }
@@ -340,7 +357,7 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
     if moving {
         tx.wake_after(Duration::ZERO);
     } else {
-        let fades = s.strokes.iter().filter_map(|st| st.fades_at(settings.fade_seconds));
+        let fades = s.strokes.iter().filter_map(|st| st.fades_at(settings.fade(st.pencil)));
         let next = [s.reveal_until, s.hint_until, s.tray_close_at.unwrap_or(0.0)].into_iter().chain(fades).filter(|d| *d > t).fold(f64::INFINITY, f64::min);
         if next.is_finite() {
             tx.wake_after(Duration::from_secs_f64(next - t));
@@ -357,7 +374,7 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
 
     let mut root = el().key("root").w_full().h_full().on_layout(|s: &mut Screen, r| s.size = [r[2], r[3]]);
     // The drawing, under everything else.
-    root = drawing(root, s, settings.fade_seconds, scale);
+    root = drawing(root, s, &settings, scale);
 
     // Where the pointer is caught: everything but the panels, unless clicks go to the apps.
     let mut catcher = el().key("catcher").size(ww, wh).pin(Some(wx), Some(wy), None, None)
@@ -431,38 +448,48 @@ fn rune_motion_none() -> rune::Spring {
 }
 
 /// The drawing as tile pictures, drawn again where it changed.
-fn drawing(root: El, s: &Screen, fade: f64, scale: f32) -> El {
-    let mut pictures = s.pictures.borrow_mut();
-    pictures.retain(|id, _| s.strokes.iter().any(|st| st.id == *id));
+fn drawing(root: El, s: &Screen, settings: &Settings, scale: f32) -> El {
     let side = raster::TILE as f32 / scale;
-    let none = rune_motion_none();
+    let tile = |key: String, (tx, ty): (i32, i32), pixels: &rune::Pixels| {
+        el().key(key).size(side, side).pin(Some(tx as f32 * side), Some(ty as f32 * side), None, None)
+            .pixels(pixels).motion(rune_motion_none())
+    };
     let mut root = root;
-    for stroke in &s.strokes {
+
+    let (staying, others): (Vec<&Stroke>, Vec<&Stroke>) =
+        s.strokes.iter().partition(|st| st.finished.is_some() && st.fades_at(settings.fade(st.pencil)).is_none());
+    let mut kept = s.kept.borrow_mut();
+    kept.update(&staying, scale);
+    for (at, pixels) in &kept.tiles {
+        root = root.child(tile(format!("kept-{}-{}", at.0, at.1), *at, pixels));
+    }
+
+    let mut pictures = s.pictures.borrow_mut();
+    pictures.retain(|id, _| others.iter().any(|st| st.id == *id));
+    for stroke in others {
         let tiles = pictures.entry(stroke.id).or_default();
         tiles.update(stroke, scale);
-        let alpha = stroke.opacity(s.now, fade);
+        let alpha = stroke.opacity(s.now, settings.fade(stroke.pencil));
         if alpha <= 0.0 {
             continue;
         }
-        for ((tx, ty), pixels) in &tiles.tiles {
-            root = root.child(
-                el().key(format!("ink-{}-{tx}-{ty}", stroke.id)).size(side, side)
-                    .pin(Some(*tx as f32 * side), Some(*ty as f32 * side), None, None)
-                    .pixels(pixels).opacity(alpha).motion(none),
-            );
+        for (at, pixels) in &tiles.tiles {
+            root = root.child(tile(format!("ink-{}-{}-{}", stroke.id, at.0, at.1), *at, pixels).opacity(alpha));
         }
     }
     root
 }
 
 fn hand(root: El, s: &Screen, style: &str, p: [f32; 2], settings: &Settings, scale: f32) -> El {
-    // The picture's height at rest decides its pixel size, so a tap doesn't swap it. The hand
-    // is about a third of its picture.
-    let rest_points = settings.size * s.size[1] / 0.34;
-    let px = crate::art::picture_px(rest_points, scale);
+    // The size at rest decides the picture's, so a tap doesn't swap it.
+    let px = crate::art::picture_px(style, settings.size, s.size[1], scale);
     let hub = s.hub.clone();
     let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return root };
-    let pose = arm::pose(&art.metrics, settings.size, s.size[0], s.size[1], p[0], p[1], &s.motion);
+    let pose = if style == hands::PENCIL {
+        arm::pencil(&art.metrics, settings.size, p[0], p[1], s.motion.press)
+    } else {
+        arm::pose(&art.metrics, settings.size, s.size[0], s.size[1], p[0], p[1], &s.motion)
+    };
     posed(root, &art, &pose, settings)
 }
 
@@ -470,7 +497,7 @@ fn hand(root: El, s: &Screen, style: &str, p: [f32; 2], settings: &Settings, sca
 pub fn posed(root: El, art: &Art, pose: &Pose, settings: &Settings) -> El {
     let (w, hh, rod) = (pose.width, pose.hand_height, pose.rod_length);
     let none = rune_motion_none();
-    let stick = settings.stick != Stick::Off;
+    let stick = settings.stick != Stick::Off && rod > 0.0;
     let mut root = root;
 
     if settings.shadow {
@@ -929,8 +956,8 @@ mod tests {
         hover(&mut rt, "ink");
         click(&mut rt, "ink-red");
         assert!(!hub.mode().click_through, "picking a colour means drawing again");
-        assert_eq!(hub.picked_ink("lavender"), Some(hands::RED));
-        assert_eq!(hub.picked_ink("glove"), None, "only for the pointer in use");
+        assert_eq!(hub.picked_ink("pencil"), Some(hands::RED));
+        assert_eq!(hub.picked_ink("lavender"), None, "only for the pointer in use");
         sync(&mut rt, &hub);
         away(&mut rt);
         assert!(catches(&rt, (300.0, 300.0)));
@@ -957,6 +984,35 @@ mod tests {
         rt.pointer_up(400.0, 300.0);
         frames(&mut rt, 2);
         assert_eq!(rings(&mut rt), 1, "with the ring off, no new one");
+    }
+
+    #[test]
+    fn the_pencil_writes_and_the_others_fade() {
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
+        hub.activate();
+        sync(&mut rt, &hub);
+        drag(&mut rt);
+        rt.pointer_down(700.0, 300.0);
+        rt.pointer_up(700.0, 300.0);
+        frames(&mut rt, 2);
+        assert_eq!(strokes(&mut rt), 2, "a line, and a dot for a click");
+
+        hub.pick("glove");
+        rt.pointer_down(800.0, 300.0);
+        rt.pointer_up(800.0, 300.0);
+        frames(&mut rt, 2);
+        assert_eq!(strokes(&mut rt), 2, "a click with a hand only taps");
+        drag(&mut rt);
+        assert_eq!(strokes(&mut rt), 3);
+        rt.update(|s, tx| {
+            poll(s, tx.clock() + 60.0, tx);
+        });
+        assert_eq!(strokes(&mut rt), 2, "the hand's line is gone, the pencil's stay");
+        hub.change(|s| s.pencil_fade_seconds = 3.0);
+        rt.update(|s, tx| {
+            poll(s, tx.clock() + 60.0, tx);
+        });
+        assert_eq!(strokes(&mut rt), 0, "unless the user wants them to fade");
     }
 
     #[test]
