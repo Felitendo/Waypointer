@@ -307,7 +307,7 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
     let count = s.strokes.len();
     s.strokes.retain(|st| !st.gone(t, fade));
     changed |= count != s.strokes.len();
-    if fade > 0.0 && s.strokes.iter().any(|st| st.finished.is_some_and(|f| t > f + fade.max(0.5))) {
+    if s.strokes.iter().any(|st| st.fades_at(fade).is_some_and(|at| t >= at)) {
         changed = true;
         moving = true;
     }
@@ -329,7 +329,8 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
     if moving {
         tx.wake_after(Duration::ZERO);
     } else {
-        let next = [s.reveal_until, s.hint_until, s.tray_close_at.unwrap_or(0.0)].into_iter().filter(|d| *d > t).fold(f64::INFINITY, f64::min);
+        let fades = s.strokes.iter().filter_map(|st| st.fades_at(fade));
+        let next = [s.reveal_until, s.hint_until, s.tray_close_at.unwrap_or(0.0)].into_iter().chain(fades).filter(|d| *d > t).fold(f64::INFINITY, f64::min);
         if next.is_finite() {
             tx.wake_after(Duration::from_secs_f64(next - t));
         }
@@ -864,5 +865,29 @@ mod tests {
         rt.pointer_up(400.0, 300.0);
         frames(&mut rt, 2);
         assert_eq!(rings(&mut rt), 1, "with the ring off, no new one");
+    }
+
+    #[test]
+    fn a_line_fades_while_the_pointer_rests() {
+        let (hub, mut rt) = overlay(crate::settings::Settings { pointer: "glove".into(), hint_shown: true, ..Default::default() });
+        hub.activate();
+        sync(&mut rt, &hub);
+        rt.update(|s, tx| {
+            s.reveal_until = 0.0;
+            let mut line = Stroke::new([300.0, 300.0], Color::WHITE, 6.0);
+            line.finished = Some(tx.clock());
+            s.strokes.push(line);
+            // Let the tap and the stick come to rest first.
+            for _ in 0..600 {
+                poll(s, tx.clock(), tx);
+                s.last_poll = Some(tx.clock() - 0.1);
+            }
+            let fades = tx.clock() + 3.0;
+            for t in [fades, fades + 1e-9, fades + 0.3] {
+                assert!(poll(s, t, tx), "it goes on fading, whenever the wake comes");
+            }
+            poll(s, fades + 0.7, tx);
+            assert!(s.strokes.is_empty());
+        });
     }
 }

@@ -122,19 +122,21 @@ impl Stroke {
         head(&self.smoothed(), (self.width * 3.2).max(14.0))
     }
 
-    /// How visible it is at `now`: 1 until `fade` seconds after it was finished, then down to 0
-    /// over 0.6 s. Kept drawings (`fade` 0) stay.
+    /// When it starts to fade: `fade` seconds after it was finished. Kept drawings (`fade` 0)
+    /// never do.
+    pub fn fades_at(&self, fade: f64) -> Option<f64> {
+        self.finished.filter(|_| fade > 0.0).map(|done| done + fade.max(0.5))
+    }
+
+    /// How visible it is at `now`: 1 until it fades, then down to 0 over 0.6 s.
     pub fn opacity(&self, now: f64, fade: f64) -> f32 {
-        let Some(done) = self.finished else { return 1.0 };
-        if fade <= 0.0 {
-            return 1.0;
-        }
-        let t = ((now - done - fade.max(0.5)) / 0.6).clamp(0.0, 1.0) as f32;
+        let Some(at) = self.fades_at(fade) else { return 1.0 };
+        let t = ((now - at) / 0.6).clamp(0.0, 1.0) as f32;
         1.0 - t * t
     }
 
     pub fn gone(&self, now: f64, fade: f64) -> bool {
-        fade > 0.0 && self.finished.is_some_and(|done| now > done + fade.max(0.5) + 0.6)
+        self.fades_at(fade).is_some_and(|at| now > at + 0.6)
     }
 }
 
