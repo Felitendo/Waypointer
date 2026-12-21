@@ -54,14 +54,6 @@ pub struct Screen {
     pub pointer: Option<[f32; 2]>,
     /// The pointer is on this screen: it shows the toolbar and the hint.
     pub current: bool,
-    pub hand_hidden: bool,
-    pub tracking: bool,
-    /// Clicks go to the apps: the screen doesn't catch them.
-    passing: bool,
-    /// But the toolbar still takes its own.
-    bar_only: bool,
-    /// Latched by the ink button or a double tap on Shift: the ink button shows it.
-    through: bool,
     pub motion: Motion,
     pub strokes: Vec<Stroke>,
     drag_start: Option<[f32; 2]>,
@@ -94,11 +86,6 @@ impl Screen {
             work: None,
             pointer: None,
             current: index == 0,
-            hand_hidden: false,
-            tracking: false,
-            passing: false,
-            bar_only: false,
-            through: false,
             motion: Motion::default(),
             strokes: Vec::new(),
             drag_start: None,
@@ -130,6 +117,7 @@ impl Screen {
         self.motion = Motion { stick: self.hub.with_settings(|s| s.stick), ..Motion::default() };
         self.drag_start = None;
         self.drawing = false;
+        self.over_bar = false;
         self.close_tray();
         self.reveal_until = now + 3.0;
         self.ripples.clear();
@@ -146,15 +134,6 @@ impl Screen {
         self.drawing = false;
         self.hint.clear();
         self.ripples.clear();
-    }
-
-    /// Where clicks go now, from the hub.
-    pub fn mode(&mut self, m: &crate::hub::Mode) {
-        self.hand_hidden = m.hand_hidden;
-        self.tracking = m.tracking;
-        self.passing = m.pass;
-        self.bar_only = m.bar_only;
-        self.through = m.click_through;
     }
 
     pub fn show_hint(&mut self, hint: Vec<(String, String)>, now: f64, seconds: f64) {
@@ -212,7 +191,7 @@ impl Screen {
     }
 
     fn left(&mut self) {
-        if !self.tracking && self.drag_start.is_none() {
+        if !self.hub.mode().tracking && self.drag_start.is_none() {
             self.pointer = None;
         }
     }
@@ -306,7 +285,8 @@ impl Screen {
             return false;
         }
         // While clicks go through and no cursor comes from KWin, the toolbar is the way back.
-        if self.now < self.reveal_until || self.tray.is_some() || (self.bar_only && !self.tracking) {
+        let mode = self.hub.mode();
+        if self.now < self.reveal_until || self.tray.is_some() || (mode.bar_only && !mode.tracking) {
             return true;
         }
         let (Some(p), Some([x, y, w, h])) = (self.pointer, self.bar) else { return false };
@@ -369,6 +349,8 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
 pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
     let settings = s.hub.settings();
     let style = s.hub.style();
+    // Read from the hub each time: a copy here could stay behind when the pointer turns off.
+    let mode = s.hub.mode();
     let [wx, wy, ww, wh] = s.work();
     let scale = cx.env().scale;
 
@@ -380,7 +362,7 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
     let mut catcher = el().key("catcher").size(ww, wh).pin(Some(wx), Some(wy), None, None)
         .on_pointer_move_local(|s: &mut Screen, p, tx| s.moved([p.window_x, p.window_y], tx))
         .on_hover_change(|s: &mut Screen, on, _| if !on { s.left() });
-    if !s.passing {
+    if !mode.pass {
         catcher = catcher.hit().cursor(Cursor::Hidden)
             .on_drag(|s: &mut Screen, d, tx| s.drag(d, tx))
             .on_secondary_press_local(|s: &mut Screen, p, tx| {
@@ -430,7 +412,7 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
     // The pointer, on top of everything.
     if let Some(p) = s.pointer
         && s.current
-        && !s.hand_hidden
+        && !mode.hand_hidden
         && !s.over_bar
         && !s.over_tray
     {
@@ -576,8 +558,9 @@ fn toolbar(s: &Screen, style: &str, settings: &Settings) -> El {
     // A click lets clicks through (no drawing) or mutes the sound; the pointer on the button
     // opens its tray.
     if settings.show_ink_button {
-        let mut b = tool_button("ink", false).child(ink_dot(s.hub.ink(), 24.0).opacity(if s.through { 0.4 } else { 1.0 }));
-        if s.through {
+        let through = s.hub.mode().click_through;
+        let mut b = tool_button("ink", false).child(ink_dot(s.hub.ink(), 24.0).opacity(if through { 0.4 } else { 1.0 }));
+        if through {
             b = b.child(crate::icons::slash(30.0, Color::WHITE.alpha(0.9)).pin(Some(6.0), Some(6.0), None, None));
         }
         bar = bar.child(b
@@ -821,10 +804,9 @@ mod tests {
         frames(rt, 40);
     }
 
-    /// What the hub's overlay handles do in the app.
-    fn sync(rt: &mut Runtime<Screen>, hub: &Hub) {
-        let m = hub.mode();
-        rt.update(move |s, _| s.mode(&m));
+    /// What the hub's overlay handles do in the app when the mode changes: draw again.
+    fn sync(rt: &mut Runtime<Screen>) {
+        rt.update(|_, _| {});
         frames(rt, 2);
     }
 
@@ -937,14 +919,14 @@ mod tests {
     fn with_drawing_off_clicks_reach_the_apps_but_the_toolbar_works() {
         let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
         hub.activate();
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         assert!(catches(&rt, (300.0, 300.0)), "with drawing on, the screen takes the clicks");
         hover(&mut rt, "ink");
         assert!(rt.find("ink-tray").is_some(), "the pointer on the ink button opens the colours");
 
         click(&mut rt, "ink");
         assert!(hub.mode().click_through, "a click lets clicks through");
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         away(&mut rt);
         assert!(rt.find("ink-tray").is_none(), "the colours go once the pointer left");
         assert!(!catches(&rt, (300.0, 300.0)), "clicks on the screen reach the apps");
@@ -958,7 +940,7 @@ mod tests {
         assert!(!hub.mode().click_through, "picking a colour means drawing again");
         assert_eq!(hub.picked_ink("pencil"), Some(hands::RED));
         assert_eq!(hub.picked_ink("lavender"), None, "only for the pointer in use");
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         away(&mut rt);
         assert!(catches(&rt, (300.0, 300.0)));
         drag(&mut rt);
@@ -966,10 +948,36 @@ mod tests {
     }
 
     #[test]
+    fn it_draws_again_after_turning_off_with_alt_held() {
+        use crate::hub::Modifier;
+        // The laser dot: the hands' pictures load in the background.
+        let (hub, mut rt) = overlay(Settings { pointer: hands::LASER.into(), hint_shown: true, ..Default::default() });
+        for round in 1..=3 {
+            // Alt is part of the default shortcut, and lets clicks through while it is held.
+            for on in [true, false] {
+                hub.modifier(Modifier::Alt, true);
+                sync(&mut rt);
+                hub.toggle();
+                hub.modifier(Modifier::Alt, false);
+                sync(&mut rt);
+                assert_eq!(hub.active(), on);
+                if on {
+                    away(&mut rt);
+                    assert!(catches(&rt, (300.0, 300.0)), "round {round}: the screen takes the clicks");
+                    assert!(rt.find("laser").is_some(), "round {round}: the pointer shows");
+                    drag(&mut rt);
+                    assert_eq!(strokes(&mut rt), 1, "round {round}: a drag draws");
+                    rt.update(|s, _| s.strokes.clear());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_ring_where_you_click_can_be_turned_off() {
         let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
         hub.activate();
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         let rings = |rt: &mut Runtime<Screen>| {
             let mut n = 0;
             rt.update(|s, _| n = s.ripples.len());
@@ -990,7 +998,7 @@ mod tests {
     fn the_pencil_writes_and_the_others_fade() {
         let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
         hub.activate();
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         drag(&mut rt);
         rt.pointer_down(700.0, 300.0);
         rt.pointer_up(700.0, 300.0);
@@ -1019,7 +1027,7 @@ mod tests {
     fn a_line_fades_while_the_pointer_rests() {
         let (hub, mut rt) = overlay(Settings { pointer: "glove".into(), hint_shown: true, ..Default::default() });
         hub.activate();
-        sync(&mut rt, &hub);
+        sync(&mut rt);
         rt.update(|s, tx| {
             s.reveal_until = 0.0;
             let mut line = Stroke::new([300.0, 300.0], Color::WHITE, 6.0);

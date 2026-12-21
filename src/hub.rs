@@ -155,7 +155,7 @@ impl Hub {
         if before.double_shift && !after.double_shift && self.mode().click_through {
             self.set_click_through(false);
         }
-        self.update_mode();
+        self.change_mode(|_| {});
         self.refresh();
         self.services().refresh_tray();
     }
@@ -288,12 +288,13 @@ impl Hub {
     }
 
     pub fn activate(&self) {
-        {
-            let mut m = self.mode.lock().unwrap();
-            if m.active {
-                return;
+        let before = self.change_mode(|m| {
+            if !m.active {
+                *m = Mode { active: true, ctrl: m.ctrl, ..Mode::default() };
             }
-            *m = Mode { active: true, ctrl: m.ctrl, ..Mode::default() };
+        });
+        if before.active {
+            return;
         }
         let first = !self.with_settings(|s| s.hint_shown);
         let hint = first.then(|| self.first_hint());
@@ -304,28 +305,26 @@ impl Hub {
         for o in self.overlays.lock().unwrap().iter() {
             let hint = hint.clone();
             o.handle.update(move |s: &mut Screen, _| s.turned_on(now, hint));
-            o.handle.set_input(OverlayInput::Regions);
             o.handle.show();
         }
         self.services().request_areas();
-        self.update_mode();
         self.services().refresh_tray();
     }
 
     pub fn deactivate(&self, reason: &str) {
-        {
-            let mut m = self.mode.lock().unwrap();
-            if !m.active {
-                return;
+        let before = self.change_mode(|m| {
+            if m.active {
+                *m = Mode { ctrl: m.ctrl, ..Mode::default() };
             }
-            *m = Mode { ctrl: m.ctrl, ..Mode::default() };
+        });
+        if !before.active {
+            return;
         }
         eprintln!("waypointer: pointer off ({reason})");
         for o in self.overlays.lock().unwrap().iter() {
             o.handle.update(|s: &mut Screen, _| s.turned_off());
             o.handle.hide();
         }
-        self.update_mode();
         self.services().refresh_tray();
     }
 
@@ -376,23 +375,20 @@ impl Hub {
     // --- where clicks go ----------------------------------------------------------------
 
     pub fn set_drawing(&self, on: bool) {
-        let changed = {
-            let mut m = self.mode.lock().unwrap();
-            let changed = m.drawing != on;
-            m.drawing = on;
-            changed
-        };
-        if changed {
-            self.update_mode();
-        }
+        self.change_mode(|m| m.drawing = on);
     }
 
-    fn update_mode(&self) {
+    /// Changes the mode and tells the overlays and KWin what is new. Returns the mode before.
+    /// The overlays stay locked until all is sent: the shortcut and its keys going up come from
+    /// two threads, and the last change has to arrive last.
+    fn change_mode(&self, change: impl FnOnce(&mut Mode)) -> Mode {
         let s = self.settings();
         let can_track = self.services().can_track();
+        let overlays = self.overlays.lock().unwrap();
         let (before, after) = {
             let mut m = self.mode.lock().unwrap();
             let before = *m;
+            change(&mut m);
             let interact = m.interact_held && !m.drawing && s.interact_key != InteractKey::Off;
             m.pass = m.active && (m.click_through || interact);
             m.bar_only = m.pass && !interact;
@@ -404,13 +400,13 @@ impl Hub {
         // All clicks pass (Alt held), or the overlay takes those on its `hit` parts: everything,
         // or while clicks go through just the toolbar.
         let all = |m: &Mode| m.pass && !m.bar_only;
-        if all(&before) != all(&after) && after.active {
+        if all(&before) != all(&after) {
             let input = if all(&after) { OverlayInput::None } else { OverlayInput::Regions };
-            for o in self.overlays.lock().unwrap().iter() {
+            for o in overlays.iter() {
                 o.handle.set_input(input);
             }
             // Back from passing every click on: show the hand where the cursor is now.
-            if !all(&after) {
+            if after.active && !all(&after) {
                 self.services().request_areas();
             }
         }
@@ -418,25 +414,24 @@ impl Hub {
             self.services().set_tracking(after.tracking);
         }
         self.services().set_esc(after.active && !after.click_through);
-        if before != after {
-            for o in self.overlays.lock().unwrap().iter() {
-                o.handle.update(move |s: &mut Screen, _| s.mode(&after));
-            }
-            if before.click_through != after.click_through {
-                self.services().refresh_tray();
+        if before != after && (before.active || after.active) {
+            // They read the mode as they draw.
+            for o in overlays.iter() {
+                o.handle.update(|_: &mut Screen, _| {});
             }
         }
+        if before.click_through != after.click_through {
+            self.services().refresh_tray();
+        }
+        before
     }
 
     /// Clicks go through to the apps, or the hand taps and draws again: a double tap on Shift
     /// or the toolbar's ink button.
     pub fn set_click_through(&self, on: bool) {
-        {
-            let mut m = self.mode.lock().unwrap();
-            if !m.active || m.click_through == on {
-                return;
-            }
-            m.click_through = on;
+        let before = self.change_mode(|m| m.click_through = m.active && on);
+        if !before.active || before.click_through == on {
+            return;
         }
         let keep = self.services().can_track();
         let shift = self.can_hold.load(Ordering::Relaxed) && self.with_settings(|s| s.double_shift);
@@ -453,7 +448,6 @@ impl Hub {
             let hint = hint.clone();
             o.handle.update(move |s: &mut Screen, _| s.show_hint(hint, now, 1.6));
         }
-        self.update_mode();
     }
 
     /// Alt, Ctrl, Shift or Meta went down or up anywhere.
@@ -471,8 +465,7 @@ impl Hub {
             InteractKey::Off => None,
         };
         if Some(key) == interact {
-            self.mode.lock().unwrap().interact_held = pressed;
-            self.update_mode();
+            self.change_mode(|m| m.interact_held = pressed);
         }
 
         // A clean double tap on Shift: two short presses, nothing else in between.
@@ -630,5 +623,39 @@ mod tests {
         hub.modifier(Modifier::Alt, false);
         hub.set_click_through(false);
         assert!(!hub.mode().pass);
+    }
+
+    /// Ctrl+Alt+H, the default shortcut: Alt, the key that lets clicks through, is held in it.
+    fn press_shortcut(hub: &Hub) {
+        hub.modifier(Modifier::Ctrl, true);
+        hub.modifier(Modifier::Alt, true);
+        hub.toggle();
+        hub.modifier(Modifier::Alt, false);
+        hub.modifier(Modifier::Ctrl, false);
+    }
+
+    #[test]
+    fn turning_off_by_shortcut_tells_the_desktop() {
+        #[derive(Clone, Default)]
+        struct Desktop(Arc<Mutex<Vec<bool>>>);
+        impl Services for Desktop {
+            fn set_tracking(&self, on: bool) {
+                self.0.lock().unwrap().push(on);
+            }
+            fn can_track(&self) -> bool {
+                true
+            }
+        }
+        crate::settings::test_config();
+        let hub = Hub::new(Settings { hint_shown: true, interact_keeps_hand: true, ..Settings::default() });
+        let desktop = Desktop::default();
+        hub.set_services(Box::new(desktop.clone()));
+        for _ in 0..2 {
+            press_shortcut(&hub);
+            assert_eq!(hub.mode(), Mode { active: true, ..Mode::default() });
+            press_shortcut(&hub);
+            assert_eq!(hub.mode(), Mode::default());
+            assert_eq!(std::mem::take(&mut *desktop.0.lock().unwrap()), [true, false], "KWin stops following the cursor");
+        }
     }
 }
