@@ -92,7 +92,7 @@ hides when you press a button."
 Never test against the real setup: the settings, the user's own hands and the autostart file
 belong to the user.
 
-- `make check` after every change: unit tests, clippy, the desktop file, no dashes.
+- `make check` once, when a change is finished: unit tests, clippy, the desktop file, no dashes.
 - `cargo test` covers the arm's maths (the fingertip lands on the cursor), the ink, every
   built-in hand, the hand maker, the settings file and the commands.
 - Point a run at files of its own: `WP_CONFIG=<file>` for the settings, `WP_HANDS_DIR=<dir>`
