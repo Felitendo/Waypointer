@@ -101,7 +101,7 @@ from then on (switch that off in the settings).
 | Hold and drag | Draw on the screen |
 | Hold **Ctrl** while drawing | End the line in an arrowhead |
 | Hold **Alt** | Click for real: the hand steps aside |
-| Double-tap **Shift** | Clicks go through to the apps and the hand stays, until you double-tap again |
+| Double-tap **Shift** | Clicks go through to the apps and the hand fades, until you double-tap again |
 | **Ctrl+Alt+X** | Clear the drawing |
 | **Esc** | Clear everything and turn the pointer off |
 
@@ -114,11 +114,13 @@ dot fade after a few seconds.
 </p>
 
 While the pointer is on, a small toolbar at the bottom of the screen lets you pick the pencil,
-one of 36 hands or a laser dot, or exit. The ink button does what a double tap on Shift does:
-your clicks reach the windows and the hand stays, until you click it or double-tap again. Click
-the speaker to mute the tap sound. Rest the pointer on either to pick the ink colour or set the
-volume. Every pointer keeps its own colour. On the toolbar and the panels you get your normal
-cursor back.
+a hand or the laser pointer, or exit. At first it holds the pencil, three cursor gloves in red,
+green and purple, and the laser pointer. The pencil and the cursor glove take on the colour
+they draw in, and the pencil's colours come with four thicknesses. The ink button does what a
+double tap on Shift does: your clicks reach the windows and the hand fades, until you click it
+or double-tap again. Click the speaker to turn the tap sound on or off (the pencil is quiet at
+first). Rest the pointer on either to pick the ink colour or set the volume. Every pointer
+keeps its own colour. On the toolbar and the panels you get your normal cursor back.
 
 <p align="center">
   <img src="res/screenshots/toolbar.png" alt="The toolbar with its pointers, the ink button, the speaker and the close button, and the pencil's colours open above it" width="580">
@@ -128,7 +130,7 @@ You can make your own hand too: describe it, let ChatGPT or another image tool d
 pick the PNG. Waypointer checks it and puts it on a stick.
 
 <p align="center">
-  <img src="res/screenshots/settings.png" alt="The Pointers page of the settings: the toolbar's pointers, all 38 to pick from, and the colours of the Cursor glove" width="640">
+  <img src="res/screenshots/settings.png" alt="The Pointers page of the settings: the toolbar's pointers, all of them to pick from, and the colours of the Cursor glove" width="640">
 </p>
 
 Every setting is in the settings window: shortcuts, which key clicks for real, the toolbar,

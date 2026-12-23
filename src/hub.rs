@@ -170,12 +170,58 @@ impl Hub {
         self.refresh();
     }
 
-    /// Every pointer id: built-in hands, the user's own, the laser.
+    /// Every pointer id: built-in hands, the user's own, the laser, each with its copies.
     pub fn styles(&self) -> Vec<String> {
-        let mut ids: Vec<String> = hands::BUILT_IN.iter().map(|b| b.id.to_string()).collect();
-        ids.extend(self.custom.lock().unwrap().iter().map(|c| c.id.clone()));
-        ids.push(hands::LASER.to_string());
+        let mut originals: Vec<String> = hands::BUILT_IN.iter().map(|b| b.id.to_string()).collect();
+        originals.extend(self.custom.lock().unwrap().iter().map(|c| c.id.clone()));
+        originals.push(hands::LASER.to_string());
+        let copies = self.with_settings(|s| s.copies.clone());
+        let mut ids = Vec::new();
+        for id in originals {
+            let of: Vec<String> = copies.iter().filter(|c| hands::base(c) == id && *c != &id).cloned().collect();
+            ids.push(id);
+            ids.extend(of);
+        }
         ids
+    }
+
+    /// Makes a copy of a pointer, in a colour none of its others has, next to it in the
+    /// toolbar if there is room. Returns its id.
+    pub fn duplicate(&self, id: &str) -> Option<String> {
+        if !self.is_style(id) {
+            return None;
+        }
+        let base = hands::base(id);
+        let styles = self.styles();
+        let copy = (2..).map(|n| format!("{base}{}{n}", hands::COPY)).find(|c| !styles.contains(c))?;
+        let used: Vec<u32> = styles.iter().filter(|s| hands::base(s) == base).map(|s| self.picked_ink(s).unwrap_or_else(|| self.own_ink(s))).collect();
+        let ink = crate::settings::INKS.iter().map(|i| i.2).find(|i| !used.contains(i));
+        let mut pinned = self.pinned();
+        if pinned.len() < hands::MAX_PINNED {
+            let at = pinned.iter().position(|p| p == id).map_or(pinned.len(), |i| i + 1);
+            pinned.insert(at, copy.clone());
+        }
+        let new = copy.clone();
+        self.change(|s| {
+            s.copies.push(new.clone());
+            s.pinned = pinned;
+            if let Some(ink) = ink {
+                s.inks.insert(new, ink);
+            }
+        });
+        Some(copy)
+    }
+
+    /// Deletes a copy, or all copies of a hand of the user's that goes.
+    pub fn delete_copies(&self, gone: impl Fn(&str) -> bool) {
+        self.change(|s| {
+            s.copies.retain(|c| !gone(c));
+            s.pinned.retain(|p| !(p.contains(hands::COPY) && gone(p)));
+            s.inks.retain(|id, _| !(id.contains(hands::COPY) && gone(id)));
+            if s.pointer.contains(hands::COPY) && gone(&s.pointer) {
+                s.pointer = hands::base(&s.pointer).to_string();
+            }
+        });
     }
 
     pub fn is_style(&self, id: &str) -> bool {
@@ -202,8 +248,11 @@ impl Hub {
     }
 
     pub fn title(&self, id: &str) -> String {
+        if let Some((base, n)) = id.split_once(hands::COPY) {
+            return format!("{} {n}", self.title(base));
+        }
         if id == hands::LASER {
-            return tr("Laser dot").into();
+            return tr("Laser pointer").into();
         }
         if let Some(c) = self.custom.lock().unwrap().iter().find(|c| c.id == id) {
             return c.name.clone();
@@ -218,6 +267,7 @@ impl Hub {
 
     /// A pointer's own colour, as `0xRRGGBB`.
     pub fn own_ink(&self, id: &str) -> u32 {
+        let id = hands::base(id);
         if id == hands::LASER {
             return hands::RED;
         }
@@ -247,19 +297,48 @@ impl Hub {
         self.ink_of(&self.style())
     }
 
+    /// The colour a pencil or a cursor glove is painted in, when it isn't its own.
+    pub fn tint_of(&self, id: &str) -> Option<u32> {
+        if !hands::tints(id) {
+            return None;
+        }
+        let ink = self.picked_ink(id)?;
+        (ink != self.own_ink(id)).then_some(ink)
+    }
+
+    /// A pointer's picture for the toolbar and the settings: made in the background when it
+    /// isn't there yet, and drawn again then.
+    pub fn thumb(self: &Arc<Self>, id: &str) -> Option<rune::Pixels> {
+        let hub = self.clone();
+        self.art.thumb(hands::base(id), self.tint_of(id), move || hub.refresh())
+    }
+
+    /// What kind of pointer is in use: the pencil, the laser, or a hand's id.
+    pub fn kind(&self) -> String {
+        hands::base(&self.style()).to_string()
+    }
+
     pub fn style(&self) -> String {
         let id = self.with_settings(|s| s.pointer.clone());
         self.valid_style(&id)
     }
 
     pub fn sound_on(&self) -> bool {
-        let laser = self.style() == hands::LASER;
-        self.with_settings(|s| if laser { s.laser_sound } else { s.hand_sound })
+        let kind = self.kind();
+        self.with_settings(|s| match kind.as_str() {
+            hands::LASER => s.laser_sound,
+            hands::PENCIL => s.pencil_sound,
+            _ => s.hand_sound,
+        })
     }
 
     pub fn set_sound_on(&self, on: bool) {
-        let laser = self.style() == hands::LASER;
-        self.change(|s| if laser { s.laser_sound = on } else { s.hand_sound = on });
+        let kind = self.kind();
+        self.change(|s| match kind.as_str() {
+            hands::LASER => s.laser_sound = on,
+            hands::PENCIL => s.pencil_sound = on,
+            _ => s.hand_sound = on,
+        });
     }
 
     /// Plays the tap sound once, at the volume set, to hear a change.
@@ -433,10 +512,9 @@ impl Hub {
         if !before.active || before.click_through == on {
             return;
         }
-        let keep = self.services().can_track();
         let shift = self.can_hold.load(Ordering::Relaxed) && self.with_settings(|s| s.double_shift);
         let mut hint: Vec<(String, String)> = if on {
-            vec![(tr("Clicks go through").into(), if keep { tr("the hand stays").into() } else { tr("to the apps").into() })]
+            vec![(tr("Clicks go through").into(), tr("to the apps").into())]
         } else {
             vec![(tr("Taps").into(), tr("clicks don't reach apps").into())]
         };
@@ -566,7 +644,8 @@ impl Hub {
             .styles()
             .iter()
             .map(|id| {
-                let kind = if id == hands::LASER { "laser" } else if id.starts_with("custom-") { "custom" } else { "hand" };
+                let base = hands::base(id);
+                let kind = if base == hands::LASER { "laser" } else if base == hands::PENCIL { "pencil" } else if base.starts_with("custom-") { "custom" } else { "hand" };
                 serde_json::json!({ "id": id, "name": self.title(id), "type": kind })
             })
             .collect();
@@ -598,6 +677,25 @@ mod tests {
     fn tap_shift(hub: &Hub) {
         hub.modifier(Modifier::Shift, true);
         hub.modifier(Modifier::Shift, false);
+    }
+
+    #[test]
+    fn a_copy_has_its_own_colour_and_goes_again() {
+        crate::settings::test_config();
+        let hub = Hub::new(Settings::default());
+        assert_eq!(hub.pinned(), hands::DEFAULT_PINNED, "the pencil, three gloves and the laser");
+        assert_eq!(hub.title("glove~2"), format!("{} 2", hub.title("glove")));
+        let copy = hub.duplicate("pencil").expect("a copy");
+        assert_eq!(copy, "pencil~2");
+        assert_eq!(hub.pinned()[1], "pencil~2", "next to the pencil");
+        assert_ne!(hub.ink_of(&copy), hub.ink_of("pencil"), "in another colour");
+        assert!(hub.tint_of(&copy).is_some(), "and painted in it");
+        assert_eq!(hub.duplicate("glove~3").as_deref(), Some("glove~4"));
+        hub.pick(&copy);
+        assert_eq!(hub.kind(), hands::PENCIL, "a copy of the pencil writes");
+        hub.delete_copies(|c| c == copy);
+        assert!(!hub.is_style(&copy) && !hub.pinned().contains(&copy));
+        assert_eq!(hub.style(), "pencil", "the pencil itself is back in use");
     }
 
     #[test]

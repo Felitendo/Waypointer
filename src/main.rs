@@ -151,7 +151,8 @@ fn main() {
         hub.set_overlays(entries);
         hub.set_settings_window(app.handle());
         let thumbs = hub.clone();
-        hub.art.load_thumbs(hub.styles(), move || thumbs.refresh());
+        let looks = hub.styles().iter().map(|id| (hands::base(id).to_string(), hub.tint_of(id))).collect();
+        hub.art.load_thumbs(looks, move || thumbs.refresh());
 
         if first_run {
             hub.change(|s| s.welcome_shown = true);

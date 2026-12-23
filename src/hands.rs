@@ -1,6 +1,9 @@
-//! The pointers: the pencil, the built-in hands, the user's own hands and the laser dot. A hand
-//! picture is a hand on a stick on a transparent background; where its parts are is found from
-//! its transparency, so any such picture works.
+//! The pointers: the pencil, the built-in hands, the user's own hands and the laser pointer. A
+//! hand picture is a hand on a stick on a transparent background; where its parts are is found
+//! from its transparency, so any such picture works.
+//!
+//! Any pointer can be copied, to have it in more than one colour: a copy's id is the original's
+//! with `~` and a number, `glove~2`.
 
 use image::{RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
@@ -9,6 +12,19 @@ use std::path::PathBuf;
 pub const LASER: &str = "laser";
 /// The pointer at first. It writes: its lines stay and a click leaves a dot.
 pub const PENCIL: &str = "pencil";
+pub const GLOVE: &str = "glove";
+/// Between an original's id and the number of its copy.
+pub const COPY: char = '~';
+
+/// The pointer a copy was made of, or the pointer itself.
+pub fn base(id: &str) -> &str {
+    id.split(COPY).next().unwrap_or(id)
+}
+
+/// The pencil and the cursor glove take on the colour they draw in.
+pub fn tints(id: &str) -> bool {
+    matches!(base(id), PENCIL | GLOVE)
+}
 
 /// Where the parts of a hand picture are, as fractions of its height (from the top) and width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,15 +101,16 @@ pub struct BuiltIn {
     pub ink: u32,
 }
 
-const PURPLE: u32 = 0x8754F2;
+pub const PURPLE: u32 = 0x8754F2;
 pub const RED: u32 = 0xFF291F;
+pub const GREEN: u32 = 0x30C25A;
 
 /// The pencil, then the same hands, names and ink colours as TinyHand for macOS, but the white
 /// glove draws white.
 pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn { id: PENCIL, title: n!("Pencil"), ink: 0x0A84FF },
     BuiltIn { id: "lavender", title: n!("Lavender toy"), ink: PURPLE },
-    BuiltIn { id: "glove", title: n!("Cursor glove"), ink: 0xFFFFFF },
+    BuiltIn { id: GLOVE, title: n!("Cursor glove"), ink: 0xFFFFFF },
     BuiltIn { id: "coral", title: n!("Coral vinyl"), ink: RED },
     BuiltIn { id: "plush", title: n!("Plush"), ink: 0x2F86F0 },
     BuiltIn { id: "robot", title: n!("Robot"), ink: 0x16A87A },
@@ -130,7 +147,11 @@ pub const BUILT_IN: &[BuiltIn] = &[
     BuiltIn { id: "cookie", title: n!("Gingerbread"), ink: 0x9A5E2C },
 ];
 
-pub const DEFAULT_PINNED: &[&str] = &[PENCIL, "lavender", "glove", "coral", "plush", "robot", LASER];
+/// The toolbar at first: the pencil, three cursor gloves in their own colours, the laser.
+pub const DEFAULT_PINNED: &[&str] = &[PENCIL, GLOVE, "glove~2", "glove~3", LASER];
+/// The copies there are at first, and the colours of those gloves.
+pub const DEFAULT_COPIES: &[&str] = &["glove~2", "glove~3"];
+pub const DEFAULT_INKS: &[(&str, u32)] = &[(GLOVE, RED), ("glove~2", GREEN), ("glove~3", PURPLE)];
 pub const MAX_PINNED: usize = 8;
 
 /// One of the user's own hands, as listed in hands.json (the same file TinyHand writes).
@@ -192,6 +213,7 @@ pub fn save_custom(list: &[Custom]) -> std::io::Result<()> {
 }
 
 pub fn picture_path(id: &str) -> Option<PathBuf> {
+    let id = base(id);
     if id.starts_with("custom-") {
         let path = custom_dir().join(format!("{id}.png"));
         return path.exists().then_some(path);
@@ -249,6 +271,70 @@ impl Picture {
     }
 }
 
+/// Paints a pencil or a cursor glove in `ink`, keeping its light and shade: the glove's hand
+/// above row `wrist`, or the pencil's body and lead.
+pub fn tint(img: &mut RgbaImage, id: &str, ink: u32, wrist: u32) {
+    let channel = |shift: u32| ((ink >> shift) & 0xFF) as f32 / 255.0;
+    let t = [channel(16), channel(8), channel(0)];
+    let pencil = base(id) == PENCIL;
+    let (ih, il, is) = rgb_to_hls(t);
+    // The lead is the top seventh of the pencil's picture.
+    let lead_end = (img.height() as f32 * 0.14) as u32;
+    for (_, y, p) in img.enumerate_pixels_mut() {
+        if p[3] == 0 {
+            continue;
+        }
+        let c = [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0];
+        let out = if pencil {
+            let (h, l, s) = rgb_to_hls(c);
+            // The blue body, and the grey lead, each moved to the ink around its own lightness.
+            let body = s > 0.2 && (0.52..0.68).contains(&h);
+            let lead = y < lead_end && s < 0.2;
+            if !body && !lead {
+                continue;
+            }
+            let middle = if body { 0.56 } else { 0.38 };
+            hls_to_rgb(ih, (il + (l - middle) * 0.9).clamp(0.04, 0.96), is)
+        } else {
+            if y >= wrist {
+                continue;
+            }
+            // White shades to the ink; the shine stays light, and black keeps some shade.
+            let lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+            let shine = ((lum - 0.9) / 0.1).clamp(0.0, 1.0) * 0.5;
+            t.map(|k| lum * (0.14 + 0.86 * k) + shine * (1.0 - k))
+        };
+        for (i, v) in out.iter().enumerate() {
+            p[i] = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+    }
+}
+
+fn rgb_to_hls([r, g, b]: [f32; 3]) -> (f32, f32, f32) {
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (max + min) / 2.0;
+    if max - min < 1e-6 {
+        return (0.0, l, 0.0);
+    }
+    let d = max - min;
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let h = if max == r { (g - b) / d + if g < b { 6.0 } else { 0.0 } } else if max == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 };
+    (h / 6.0, l, s)
+}
+
+fn hls_to_rgb(h: f32, l: f32, s: f32) -> [f32; 3] {
+    if s <= 0.0 {
+        return [l, l, l];
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let f = |t: f32| {
+        let t = t.rem_euclid(1.0);
+        if t < 1.0 / 6.0 { p + (q - p) * 6.0 * t } else if t < 0.5 { q } else if t < 2.0 / 3.0 { p + (q - p) * (2.0 / 3.0 - t) * 6.0 } else { p }
+    };
+    [f(h + 1.0 / 3.0), f(h), f(h - 1.0 / 3.0)]
+}
+
 /// A soft black copy of a picture for its shadow, with `pad` pixels of room around it for the
 /// blur. Made small and blurred, then drawn larger: it is soft anyway.
 pub fn silhouette(img: &RgbaImage, pad: u32, blur: f32) -> RgbaImage {
@@ -289,6 +375,27 @@ mod tests {
             let hand_part = p.part(false, 256);
             assert!((hand_part.height() as f32 - (m.wrist - m.hand_top) * 256.0).abs() <= 2.0);
             assert_eq!(p.thumbnail(64).dimensions(), (64, 64));
+        }
+    }
+
+    #[test]
+    fn copies_know_their_original() {
+        assert_eq!(base("glove~2"), "glove");
+        assert_eq!(base("custom-1234~3"), "custom-1234");
+        assert_eq!(base(LASER), LASER);
+        assert!(tints("pencil~2") && tints(GLOVE) && !tints("robot"));
+        assert_eq!(picture_path("glove~2"), picture_path(GLOVE));
+    }
+
+    #[test]
+    fn the_glove_and_the_pencil_take_the_ink() {
+        let red = |p: &image::Rgba<u8>| p[0] > 150 && p[1] < 90 && p[2] < 90;
+        for id in [GLOVE, PENCIL] {
+            let mut p = Picture::load(id).unwrap();
+            let wrist = (p.metrics.wrist * p.image.height() as f32) as u32;
+            tint(&mut p.image, id, RED, wrist);
+            let (opaque, reds) = p.image.pixels().filter(|px| px[3] > 200).fold((0, 0), |(o, r), px| (o + 1, r + red(px) as u32));
+            assert!(reds * 3 > opaque, "{id}: most of it is red now: {reds} of {opaque}");
         }
     }
 

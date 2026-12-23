@@ -27,6 +27,8 @@ const TRAY_GRACE: f64 = 0.35;
 const TRAY_GAP: f32 = 10.0;
 /// Around the toolbar's buttons.
 const BAR_PADDING: f32 = 8.0;
+/// How much of the pointer shows while clicks go through: the real cursor is what counts then.
+const THROUGH_ALPHA: f32 = 0.2;
 const GLASS: Color = Color { r: 0.075, g: 0.075, b: 0.09, a: 0.88 };
 const EDGE: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 0.09 };
 
@@ -202,7 +204,8 @@ impl Screen {
         self.hub.tapped();
         self.hint.clear();
         self.close_tray();
-        if self.hub.with_settings(|s| s.ripples) {
+        // The pencil just writes.
+        if self.hub.kind() != hands::PENCIL && self.hub.with_settings(|s| s.ripples) {
             self.ripples.push(Ripple { at, born: tx.clock(), color: self.hub.ink() });
         }
     }
@@ -240,7 +243,7 @@ impl Screen {
                 if let Some(start) = self.drag_start.take()
                     && !self.drawing
                     && !d.cancelled()
-                    && self.hub.style() == hands::PENCIL
+                    && self.hub.kind() == hands::PENCIL
                 {
                     self.begin(start);
                 }
@@ -274,9 +277,10 @@ impl Screen {
     fn begin(&mut self, start: [f32; 2]) {
         self.drawing = true;
         self.hub.set_drawing(true);
+        let pencil = self.hub.kind() == hands::PENCIL;
         let width = (self.size[1] * 0.0055).max(3.0);
         let mut stroke = Stroke::new(start, self.hub.ink(), width);
-        stroke.pencil = self.hub.style() == hands::PENCIL;
+        stroke.pencil = pencil;
         self.strokes.push(stroke);
     }
 
@@ -409,18 +413,16 @@ pub fn view(s: &Screen, cx: &mut Cx<Screen>) -> El {
         root = root.child(above_bar(Tray::Volume, volume_tray(s.hub.sound_on(), settings.volume)).anchored("sound", Side::Top, Align::Center, BAR_PADDING));
     }
 
-    // The pointer, on top of everything.
+    // The pointer, on top of everything. It fades while clicks go through.
     if let Some(p) = s.pointer
         && s.current
         && !mode.hand_hidden
         && !s.over_bar
         && !s.over_tray
     {
-        if style == hands::LASER {
-            root = laser(root, s, p, settings.size);
-        } else {
-            root = hand(root, s, &style, p, &settings, scale);
-        }
+        let layer = el().key("pointer").size(s.size[0], s.size[1]).pin(Some(0.0), Some(0.0), None, None).motion(rune_motion_none())
+            .opacity(if mode.click_through { THROUGH_ALPHA } else { 1.0 }).opacity_motion(rune::Curve::ease_in_out(0.25));
+        root = root.child(if hands::base(&style) == hands::LASER { laser(layer, s, p, settings.size) } else { hand(layer, s, &style, p, &settings, scale) });
     }
     root
 }
@@ -464,10 +466,11 @@ fn drawing(root: El, s: &Screen, settings: &Settings, scale: f32) -> El {
 
 fn hand(root: El, s: &Screen, style: &str, p: [f32; 2], settings: &Settings, scale: f32) -> El {
     // The size at rest decides the picture's, so a tap doesn't swap it.
-    let px = crate::art::picture_px(style, settings.size, s.size[1], scale);
+    let base = hands::base(style);
+    let px = crate::art::picture_px(base, settings.size, s.size[1], scale);
     let hub = s.hub.clone();
-    let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return root };
-    let pose = if style == hands::PENCIL {
+    let Some(art) = s.hub.art.art(base, px, s.hub.tint_of(style), move || hub.refresh()) else { return root };
+    let pose = if base == hands::PENCIL {
         arm::pencil(&art.metrics, settings.size, p[0], p[1], s.motion.press)
     } else {
         arm::pose(&art.metrics, settings.size, s.size[0], s.size[1], p[0], p[1], &s.motion)
@@ -504,17 +507,66 @@ pub fn posed(root: El, art: &Art, pose: &Pose, settings: &Settings) -> El {
 }
 
 fn laser(root: El, s: &Screen, p: [f32; 2], size: f32) -> El {
-    let red = hands::rgb(hands::RED);
-    let r = (s.size[1] * 0.0038 * size / 0.13).max(4.0) * (1.0 + 0.2 * s.motion.press);
+    let r = (s.size[1] * 0.0038 * size / 0.13).max(4.0);
+    // About as big as a mouse cursor, like the pencil.
+    let length = 32.0 * size / arm::DEFAULT_SIZE;
+    laser_pointer(root, p, r, length * 0.55, length, s.motion.press, true)
+}
+
+/// Which way the laser pointer leans, as the pencil does: from the dot down to the right.
+const LASER_TURN: f32 = -0.7;
+
+/// A laser pointer: its red dot at `at` with radius `r`, the beam, and the pointer itself,
+/// `length` long and `beam` away. `press` from 0 to 1 brings it closer and the dot bigger.
+pub fn laser_pointer(root: El, at: [f32; 2], r: f32, beam: f32, length: f32, press: f32, keyed: bool) -> El {
     let none = rune_motion_none();
-    root.child(
-        el().key("laser").size(2.0 * r, 2.0 * r).radius(r).fill(red)
-            .shadow(0.0, r * (3.0 + 1.5 * s.motion.press), red.alpha(0.95))
-            .shadow(0.0, r * (8.0 + 3.0 * s.motion.press), red.alpha(0.5))
-            .pin(Some(p[0] - r), Some(p[1] - r), None, None).motion(none)
-            .child(el().size(r * 0.9, r * 0.9).radius(r * 0.45).fill(Color { r: 1.0, g: 0.86, b: 0.82, a: 0.95 })
-                .pin(Some(r * 0.55), Some(r * 0.55), None, None).motion(none)),
-    )
+    let red = hands::rgb(hands::RED);
+    let (dx, dy) = (-LASER_TURN.sin(), LASER_TURN.cos());
+    let beam = beam * (1.0 - 0.25 * press);
+    let tip = [at[0] + dx * beam, at[1] + dy * beam];
+    let w = length * 0.22;
+    let across = std::f32::consts::FRAC_PI_2;
+    let shade = |dark: u32, light: u32, mid: u32| [(0.0, hands::rgb(dark)), (0.32, hands::rgb(light)), (0.7, hands::rgb(mid)), (1.0, hands::rgb(dark))];
+    let part = |y: f32, h: f32| el().size(w, h).pin(Some(0.0), Some(y), None, None).motion(none);
+
+    let bw = (w * 0.24).max(1.2);
+    let beam_el = el().size(bw, beam).radius(bw / 2.0).pin(Some(at[0] - bw / 2.0), Some(at[1]), None, None).motion(none)
+        .origin(0.5, 0.0).rotate(LASER_TURN).rotate_motion(none)
+        .linear_gradient(std::f32::consts::PI, [(0.0, red.alpha(0.85)), (1.0, red.alpha(0.2))])
+        .shadow(0.0, bw * 2.5, red.alpha(0.45));
+    let device = el().size(w, length).pin(Some(tip[0] - w / 2.0), Some(tip[1]), None, None).motion(none)
+        .origin(0.5, 0.0).rotate(LASER_TURN).rotate_motion(none)
+        // The body, its shadow under everything.
+        // A light rim keeps it apart from a dark screen.
+        .child(part(length * 0.24, length * 0.76).radius(w * 0.48).shadow(w * 0.3, w * 0.7, Color::BLACK.alpha(0.45))
+            .linear_gradient(across, shade(0x1B1C21, 0x6A6E79, 0x33353D)).border((w * 0.07).max(0.5), Color::WHITE.alpha(0.22)))
+        // The metal head, the nozzle with its red lens, and the ring under the head.
+        .child(part(length * 0.06, length * 0.2).radius(w * 0.22).linear_gradient(across, shade(0x7D828C, 0xF4F6F9, 0xB9BEC7)))
+        .child(el().size(w * 0.64, length * 0.08).pin(Some(w * 0.18), Some(0.0), None, None).motion(none).radius(w * 0.2)
+            .linear_gradient(across, shade(0x101114, 0x4A4D55, 0x24262B))
+            .child(el().size(w * 0.34, w * 0.2).pin(Some(w * 0.15), Some(w * 0.04), None, None).motion(none).radius(w * 0.1).fill(red)
+                .shadow(0.0, w * 0.5, red.alpha(0.8))))
+        .child(part(length * 0.255, length * 0.025).linear_gradient(across, shade(0x5E636C, 0xDADDE3, 0x9DA2AB)))
+        // The button.
+        .child(el().size(w * 0.44, length * 0.1).pin(Some(w * 0.28), Some(length * 0.36), None, None).motion(none).radius(w * 0.18)
+            .linear_gradient(across, shade(0x8E1510, 0xFF6A5C, 0xD02A20)));
+
+    let d = 2.0 * r * (1.0 + 0.2 * press);
+    let mut dot = el().size(d, d).radius(d / 2.0).fill(red)
+        .shadow(0.0, d * (1.5 + 0.75 * press), red.alpha(0.95))
+        .shadow(0.0, d * (4.0 + 1.5 * press), red.alpha(0.5))
+        .pin(Some(at[0] - d / 2.0), Some(at[1] - d / 2.0), None, None).motion(none)
+        .child(el().size(d * 0.45, d * 0.45).radius(d * 0.225).fill(Color { r: 1.0, g: 0.86, b: 0.82, a: 0.95 })
+            .pin(Some(d * 0.275), Some(d * 0.275), None, None).motion(none));
+    if keyed {
+        dot = dot.key("laser");
+    }
+    root.child(beam_el).child(device).child(dot)
+}
+
+/// The laser pointer for the toolbar and the settings, in a square `side` points wide.
+pub fn laser_picture(side: f32) -> El {
+    laser_pointer(el().size(side, side), [side * 0.22, side * 0.2], side * 0.07, side * 0.2, side * 0.72, 0.0, false)
 }
 
 fn hint_view(parts: &[(String, String)]) -> El {
@@ -545,10 +597,9 @@ fn toolbar(s: &Screen, style: &str, settings: &Settings) -> El {
     for id in styles {
         let selected = id == style;
         let mut b = tool_button(&format!("style-{id}"), selected);
-        if id == hands::LASER {
-            b = b.child(el().size(12.0, 12.0).radius(6.0).fill(hands::rgb(hands::RED))
-                .shadow(0.0, 10.0, hands::rgb(hands::RED).alpha(0.8)));
-        } else if let Some(thumb) = s.hub.art.thumb(&id) {
+        if hands::base(&id) == hands::LASER {
+            b = b.child(laser_picture(36.0));
+        } else if let Some(thumb) = s.hub.thumb(&id) {
             b = b.child(el().size(36.0, 36.0).pixels(&thumb));
         }
         let pick = id.clone();
@@ -741,7 +792,8 @@ fn preview_ink(s: &mut Screen) {
 fn preview_toolbar(s: &mut Screen) {
     // Its pictures first, so they show.
     let (done, wait) = std::sync::mpsc::channel();
-    s.hub.art.load_thumbs(s.hub.pinned(), move || {
+    let looks = s.hub.pinned().iter().map(|id| (hands::base(id).to_string(), s.hub.tint_of(id))).collect();
+    s.hub.art.load_thumbs(looks, move || {
         let _ = done.send(());
     });
     let _ = wait.recv_timeout(Duration::from_secs(10));
@@ -975,7 +1027,7 @@ mod tests {
 
     #[test]
     fn the_ring_where_you_click_can_be_turned_off() {
-        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
+        let (hub, mut rt) = overlay(Settings { pointer: "glove".into(), hint_shown: true, ..Default::default() });
         hub.activate();
         sync(&mut rt);
         let rings = |rt: &mut Runtime<Screen>| {
@@ -992,6 +1044,47 @@ mod tests {
         rt.pointer_up(400.0, 300.0);
         frames(&mut rt, 2);
         assert_eq!(rings(&mut rt), 1, "with the ring off, no new one");
+    }
+
+    #[test]
+    fn the_pencil_has_no_ring_and_no_sound() {
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
+        hub.activate();
+        sync(&mut rt);
+        assert!(!hub.sound_on(), "quiet from the start");
+        rt.pointer_down(300.0, 300.0);
+        frames(&mut rt, 2);
+        rt.update(|s, _| assert!(s.ripples.is_empty(), "no ring, though the ring is on"));
+        rt.pointer_up(300.0, 300.0);
+
+        hub.set_sound_on(true);
+        assert!(hub.sound_on(), "the speaker turns its sound on");
+        hub.set_sound_on(false);
+        hub.pick("glove");
+        assert!(hub.sound_on(), "the hands keep theirs");
+    }
+
+    #[test]
+    fn the_pointer_fades_while_clicks_go_through() {
+        // On KDE, where the pointer follows the cursor while clicks go through.
+        struct KWin;
+        impl crate::hub::Services for KWin {
+            fn can_track(&self) -> bool {
+                true
+            }
+        }
+        let (hub, mut rt) = overlay(Settings { pointer: hands::LASER.into(), hint_shown: true, ..Default::default() });
+        hub.set_services(Box::new(KWin));
+        hub.activate();
+        sync(&mut rt);
+        rt.pointer_move(700.0, 400.0);
+        frames(&mut rt, 30);
+        let alpha = |rt: &Runtime<Screen>| rt.presented("laser").expect("the dot shows").1;
+        assert!(alpha(&rt) > 0.99);
+        hub.set_click_through(true);
+        sync(&mut rt);
+        frames(&mut rt, 60);
+        assert!((alpha(&rt) - THROUGH_ALPHA).abs() < 0.02, "faint: {}", alpha(&rt));
     }
 
     #[test]

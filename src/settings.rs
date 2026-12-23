@@ -64,6 +64,7 @@ pub struct Settings {
     /// The same for what the pencil draws.
     pub pencil_fade_seconds: f64,
     pub hand_sound: bool,
+    pub pencil_sound: bool,
     pub laser_sound: bool,
     pub tap_sound: String,
     /// The tap sound's volume, 0 to 1.
@@ -71,10 +72,12 @@ pub struct Settings {
     pub interact_key: InteractKey,
     pub interact_keeps_hand: bool,
     pub double_shift: bool,
-    /// A ring spreads where you click or start a line.
+    /// A ring spreads where you click or start a line. Never with the pencil.
     pub ripples: bool,
     /// The colour each pointer draws in, where the user picked one: its id, then `0xRRGGBB`.
     pub inks: std::collections::BTreeMap<String, u32>,
+    /// The copies of pointers, by id: `glove~2`.
+    pub copies: Vec<String>,
     /// A language code, or "system".
     pub language: String,
     pub show_toolbar: bool,
@@ -97,6 +100,7 @@ impl Default for Settings {
             fade_seconds: 3.0,
             pencil_fade_seconds: 0.0,
             hand_sound: true,
+            pencil_sound: false,
             laser_sound: false,
             tap_sound: "thock".into(),
             volume: 0.5,
@@ -104,7 +108,8 @@ impl Default for Settings {
             interact_keeps_hand: false,
             double_shift: true,
             ripples: true,
-            inks: Default::default(),
+            inks: hands::DEFAULT_INKS.iter().map(|(id, ink)| (id.to_string(), *ink)).collect(),
+            copies: hands::DEFAULT_COPIES.iter().map(|s| s.to_string()).collect(),
             language: "system".into(),
             show_toolbar: true,
             show_ink_button: true,
@@ -170,12 +175,13 @@ impl Settings {
     }
 }
 
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 
 /// Brings a settings file from an older Waypointer up to date.
 fn upgrade(file: &mut serde_json::Value) {
     let Some(file) = file.as_object_mut() else { return };
-    if file.get("version").and_then(|v| v.as_u64()) >= Some(VERSION) {
+    let version = file.get("version").and_then(|v| v.as_u64()).unwrap_or(0);
+    if version >= VERSION {
         return;
     }
     // 0.1 had one ink colour over those of all pointers. It stays with the pointer in use.
@@ -186,9 +192,20 @@ fn upgrade(file: &mut serde_json::Value) {
     {
         inks.insert(pointer, ink.2.into());
     }
-    // A toolbar the user never changed gets the pencil.
-    if file.get("pinned").is_some_and(|p| *p == serde_json::json!(["lavender", "glove", "coral", "plush", "robot", "laser"])) {
+    // A toolbar the user never changed gets the one of now: the pencil and three gloves.
+    let old = [serde_json::json!(["lavender", "glove", "coral", "plush", "robot", "laser"]), serde_json::json!(["pencil", "lavender", "glove", "coral", "plush", "robot", "laser"])];
+    if file.get("pinned").is_none_or(|p| old.contains(p)) {
         file.remove("pinned");
+        file.remove("copies");
+        if let Some(inks) = file.entry("inks").or_insert_with(|| serde_json::json!({})).as_object_mut() {
+            for (id, ink) in hands::DEFAULT_INKS {
+                inks.entry(*id).or_insert((*ink).into());
+            }
+        }
+    } else if version < 2 {
+        // A toolbar of the user's own: no copies they didn't make, and the glove stays white.
+        file.insert("copies".into(), serde_json::json!([]));
+        file.entry("inks").or_insert_with(|| serde_json::json!({}));
     }
     file.insert("version".into(), VERSION.into());
 }
@@ -270,5 +287,19 @@ mod tests {
         let own = Settings::parse(br#"{"pinned": ["robot"], "ink": "match"}"#).unwrap();
         assert_eq!(own.pinned, ["robot"], "a toolbar of the user's own stays");
         assert!(own.inks.is_empty());
+        assert!(own.copies.is_empty());
+    }
+
+    #[test]
+    fn a_file_from_0_1_1_gets_three_gloves() {
+        let old = r#"{"version": 1, "pointer": "laser", "inks": {"lavender": 1}, "pinned": ["pencil", "lavender", "glove", "coral", "plush", "robot", "laser"]}"#;
+        let s = Settings::parse(old.as_bytes()).unwrap();
+        assert_eq!(s.pinned, hands::DEFAULT_PINNED, "a toolbar the user never changed");
+        assert_eq!(s.copies, hands::DEFAULT_COPIES);
+        assert_eq!(s.inks.get("glove~2"), Some(&hands::GREEN));
+        assert_eq!(s.inks.get("lavender"), Some(&1), "picked colours stay");
+        let own = Settings::parse(br#"{"version": 1, "pinned": ["robot", "laser"]}"#).unwrap();
+        assert_eq!(own.pinned, ["robot", "laser"]);
+        assert!(own.copies.is_empty() && own.inks.is_empty(), "nothing the user didn't make");
     }
 }

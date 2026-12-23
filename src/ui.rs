@@ -408,7 +408,7 @@ fn general(p: Paint, s: &Ui, st: &settings::Settings) -> El {
             segmented(p, "keep-hand", &[tr("Show cursor"), tr("Keep hand")], usize::from(st.interact_keeps_hand), 220.0, can_hold && can_track && st.interact_key != InteractKey::Off, |s, i| {
                 s.hub.change(|st| st.interact_keeps_hand = i == 1);
             })),
-        toggle_row(p, "double-shift", tr("Double-tap Shift to click through"), Some(tr("Clicks reach the apps and the hand stays, until you double-tap again.")),
+        toggle_row(p, "double-shift", tr("Double-tap Shift to click through"), Some(tr("Clicks reach the apps and the hand fades, until you double-tap again.")),
             st.double_shift, can_hold, |s| s.hub.change(|st| st.double_shift = !st.double_shift)),
     ]));
     if !can_hold {
@@ -472,11 +472,26 @@ fn ink_dots(p: Paint, s: &Ui, id: &str) -> El {
     dots
 }
 
-/// Under a clicked pointer: the colour it draws in, and whether it is in the toolbar.
+/// Under a clicked pointer: the colour it draws in, whether it is in the toolbar, and its
+/// copies.
 fn ink_popover(p: Paint, s: &Ui, id: &str) -> El {
     let name = s.hub.title(id);
     let label = if s.hub.pinned().iter().any(|x| x == id) { trf("Take {} out of the toolbar", &[&name]) } else { trf("Add {} to the toolbar", &[&name]) };
-    let take = id.to_string();
+    let (take, copy, gone) = (id.to_string(), id.to_string(), id.to_string());
+    let mut more = row().key("ink-popover-more").gap(8.0)
+        .child(button(p, "ink-popover-duplicate", tr("Duplicate"), false).grow(1.0).on_press(move |s: &mut Ui| {
+            // Its colours open under the copy, where it went.
+            s.ink_for = s.hub.duplicate(&copy).map(|new| {
+                let key = if s.hub.pinned().contains(&new) { format!("pinned-{new}") } else { format!("tile-{new}") };
+                (new, key)
+            });
+        }));
+    if id.contains(hands::COPY) {
+        more = more.child(button(p, "ink-popover-delete", tr("Delete copy"), false).grow(1.0).on_press(move |s: &mut Ui| {
+            s.hub.delete_copies(|c| c == gone);
+            s.ink_for = None;
+        }));
+    }
     col().key("ink-popover").padding(12.0).gap(12.0).radius(radius::LG).fill(p.t.card).border(p.hair, p.t.card_border)
         .shadow(8.0, 24.0, p.t.shadow).transition(Transition::scale(0.96).combined(Transition::opacity()))
         .child(text(name).font(type_::TITLE).color(p.t.text))
@@ -485,6 +500,7 @@ fn ink_popover(p: Paint, s: &Ui, id: &str) -> El {
             pin(s, &take);
             s.ink_for = None;
         }))
+        .child(more)
 }
 
 /// The edge of a colour dot, so black shows on a dark card and white on a light one.
@@ -504,14 +520,20 @@ fn swatch(p: Paint, id: &str, key: &str, rgb: u32, label: &str, on: bool, ink: O
 }
 
 fn thumb(s: &Ui, id: &str, size: f32) -> El {
-    if id == hands::LASER {
-        let red = hands::rgb(hands::RED);
-        return el().size(size, size).center().child(el().size(size * 0.3, size * 0.3).radius(size * 0.15).fill(red).shadow(0.0, size * 0.3, red.alpha(0.7)));
+    if hands::base(id) == hands::LASER {
+        return crate::overlay::laser_picture(size);
     }
-    match s.hub.art.thumb(id) {
+    match s.hub.thumb(id) {
         Some(pixels) => el().size(size, size).pixels(&pixels),
         None => el().size(size, size),
     }
+}
+
+/// The number of a copy, on its picture: its name may be cut short.
+fn copy_badge(p: Paint, id: &str) -> Option<El> {
+    let (_, n) = id.split_once(hands::COPY)?;
+    Some(el().size(18.0, 18.0).radius(9.0).center().fill(p.t.control_off).border(p.hair, rim(p)).a11y_hidden()
+        .child(text(n.to_string()).font(rune::tok::TextStyle::new(10.5, 700.0)).color(p.t.text)))
 }
 
 /// Points the pointer travels before a press on a pointer becomes a drag.
@@ -691,6 +713,9 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
             .on_press(move |s: &mut Ui| open_ink(s, &pinned_id(s, i), &click))
             .child(thumb(s, id, 48.0))
             .child(text(s.hub.title(id)).font(rune::tok::TextStyle::new(11.0, 500.0)).color(p.t.text_secondary).truncate());
+        if let Some(badge) = copy_badge(p, id) {
+            item = item.child(badge.absolute(50.0, 4.0));
+        }
         if let Some(g) = drag {
             if lifted {
                 // It follows the pointer exactly, above the others; off the row it fades, as
@@ -716,7 +741,18 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
                 .child(text(trf("{} of {} places. Drag to reorder, drag out to take one out.", &[&pinned.len(), &hands::MAX_PINNED])).font(type_::LABEL).color(p.t.text_secondary).grow(1.0))
                 .child(button(p, "reset-toolbar", tr("Reset"), false).on_press(|s: &mut Ui| {
                     s.pin_message = None;
-                    s.hub.change(|st| st.pinned = hands::DEFAULT_PINNED.iter().map(|x| x.to_string()).collect());
+                    s.hub.change(|st| {
+                        st.pinned = hands::DEFAULT_PINNED.iter().map(|x| x.to_string()).collect();
+                        // With the gloves it has at first, in their colours.
+                        for copy in hands::DEFAULT_COPIES {
+                            if !st.copies.iter().any(|c| c == copy) {
+                                st.copies.push(copy.to_string());
+                            }
+                        }
+                        for (id, ink) in hands::DEFAULT_INKS {
+                            st.inks.insert(id.to_string(), *ink);
+                        }
+                    });
                 }))));
     if let Some(m) = &s.pin_message {
         toolbar = toolbar.child(text(m.as_str()).font(type_::LABEL).color(Color { r: 0.95, g: 0.6, b: 0.2, a: 1.0 }).ml(space::S3)
@@ -735,6 +771,9 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
             .on_drag(move |s: &mut Ui, d: &mut Drag, tx| drag_pin(s, &pick, None, d, tx))
             .on_press(move |s: &mut Ui| open_ink(s, &open, &click))
             .child(thumb(s, &id, 50.0));
+        if let Some(badge) = copy_badge(p, &id) {
+            tile = tile.child(badge.absolute(44.0, 44.0));
+        }
         if lifted && let Some(g) = drag {
             tile = tile.offset(g.d[0], g.d[1]).offset_motion(rune::Anim::INSTANT).raise().cursor(rune::Cursor::Grabbing)
                 .fill(p.t.card).shadow(4.0, 14.0, p.t.shadow);
@@ -750,7 +789,7 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     g = g.child(col().key("all-section").gap(space::S2)
         .child(text(tr("All pointers")).font(type_::SECTION).color(p.t.text_secondary).ml(space::S3))
         .child(col().fill(p.t.card).radius(radius::LG).border(p.hair, p.t.card_border).shadow(1.0, 2.0, p.t.shadow).child(grid))
-        .child(text(tr("Drag a pointer into the toolbar above. Click one to pick its colour.")).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3)));
+        .child(text(tr("Drag a pointer into the toolbar above. Click one to pick its colour or to copy it.")).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3)));
 
     let mut yours = row().key("yours").gap(6.0).padding(space::S3).flex_wrap();
     for c in s.hub.custom_hands() {
@@ -866,10 +905,11 @@ fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
     let stage = el().key("preview-hand").size(PREVIEW[0], PREVIEW[1]);
     let [w, h] = PREVIEW_SCREEN;
     // One picture for all sizes.
-    let px = crate::art::picture_px(style, settings::SIZE_RANGE.1, h, 1.0 / p.hair);
+    let base = hands::base(style);
+    let px = crate::art::picture_px(base, settings::SIZE_RANGE.1, h, 1.0 / p.hair);
     let hub = s.hub.clone();
-    let Some(art) = s.hub.art.art(style, px, move || hub.refresh()) else { return stage };
-    if style == hands::PENCIL {
+    let Some(art) = s.hub.art.art(base, px, s.hub.tint_of(style), move || hub.refresh()) else { return stage };
+    if base == hands::PENCIL {
         let half = arm::PENCIL * st.size / arm::DEFAULT_SIZE / 3.0;
         let pose = arm::pencil(&art.metrics, st.size, PREVIEW[0] / 2.0 - half, PREVIEW[1] / 2.0 - half, 0.0);
         return crate::overlay::posed(stage, &art, &pose, st);
@@ -917,7 +957,7 @@ fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     page(p, tr("Drawing"))
         .child(card(p, "ink", Some(tr("Ink")), [
             setting(p, "ink-row", tr("Ink colour"), Some(&trf("Each pointer has its own. This is for: {}", &[&s.hub.title(&style)])), ink_dots(p, s, &style)),
-            toggle_row(p, "ripples-row", tr("Ring where you click"), Some(tr("A ring spreads where you click or start a line.")), st.ripples, true,
+            toggle_row(p, "ripples-row", tr("Ring where you click"), Some(tr("A ring spreads where you click or start a line. Not with the pencil.")), st.ripples, true,
                 |s| s.hub.change(|st| st.ripples = !st.ripples)),
             setting(p, "fade-row", tr("Drawings fade after"), Some(tr("Or keep them until you clear them.")),
                 fade("fade", st.fade_seconds, |s, i| s.hub.change(|st| st.fade_seconds = FADES[i].0))),
@@ -963,7 +1003,8 @@ fn sound(p: Paint, st: &settings::Settings) -> El {
                     .child(icons::speaker(true, 15.0, p.t.text_secondary))
                     .child(text(format!("{:.0} %", st.volume * 100.0)).key("volume-value").w(42.0).font(type_::LABEL).color(p.t.text_secondary))),
             toggle_row(p, "hand-sound", tr("Tap sound for hands"), None, st.hand_sound, true, |s| s.hub.change(|st| st.hand_sound = !st.hand_sound)),
-            toggle_row(p, "laser-sound", tr("Tap sound for the laser dot"), None, st.laser_sound, true, |s| s.hub.change(|st| st.laser_sound = !st.laser_sound)),
+            toggle_row(p, "pencil-sound", tr("Tap sound for the pencil"), None, st.pencil_sound, true, |s| s.hub.change(|st| st.pencil_sound = !st.pencil_sound)),
+            toggle_row(p, "laser-sound", tr("Tap sound for the laser pointer"), None, st.laser_sound, true, |s| s.hub.change(|st| st.laser_sound = !st.laser_sound)),
         ]))
 }
 
@@ -995,6 +1036,7 @@ fn remove_hand(s: &mut Ui, id: &str) {
     let list: Vec<_> = s.hub.custom_hands().into_iter().filter(|c| c.id != id).collect();
     let _ = std::fs::remove_file(hands::custom_dir().join(format!("{id}.png")));
     s.hub.art.forget(id);
+    s.hub.delete_copies(|c| hands::base(c) == id);
     let id = id.to_string();
     s.hub.change(|st| {
         st.pinned.retain(|p| *p != id);
@@ -1047,7 +1089,7 @@ fn add_hand(s: &mut Ui) {
     s.hub.set_custom_hands(list);
     let mut pinned = s.hub.pinned();
     s.hand_message = Some(if pinned.len() < hands::MAX_PINNED {
-        let at = if pinned.last().is_some_and(|l| l == hands::LASER) { pinned.len() - 1 } else { pinned.len() };
+        let at = if pinned.last().is_some_and(|l| hands::base(l) == hands::LASER) { pinned.len() - 1 } else { pinned.len() };
         pinned.insert(at, id.clone());
         trf("{} is in your toolbar.", &[&name])
     } else {
@@ -1059,7 +1101,7 @@ fn add_hand(s: &mut Ui) {
         st.pointer = new_id;
     });
     let hub = s.hub.clone();
-    s.hub.art.load_thumbs(vec![id], move || hub.refresh());
+    s.hub.art.load_thumbs(vec![(id, None)], move || hub.refresh());
     s.idea.replace_text("");
     s.page = Page::Pointers;
 }

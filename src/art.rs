@@ -1,6 +1,7 @@
 //! Hand pictures ready for the GPU: the hand and the stick cut apart and scaled to about the
-//! size they are shown at, their soft shadows, and the thumbnails. Made on worker threads and
-//! kept, so a frame never waits for a picture.
+//! size they are shown at, their soft shadows, and the thumbnails, in the colour of the ink for
+//! the pencil and the cursor glove. Made on worker threads and kept, so a frame never waits for
+//! a picture: while a new colour is made, the one before stands in.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -28,9 +29,22 @@ fn pixels(img: &RgbaImage) -> Pixels {
     p
 }
 
+/// A picture of a pointer: the original's id, and the ink it is painted in, if not its own.
+type Look = (String, Option<u32>);
+
+/// The picture of `id`, painted in `tint`.
+fn load(id: &str, tint: Option<u32>) -> Option<Picture> {
+    let mut picture = Picture::load(id)?;
+    if let Some(ink) = tint {
+        let wrist = (picture.metrics.wrist * picture.image.height() as f32) as u32;
+        hands::tint(&mut picture.image, id, ink, wrist);
+    }
+    Some(picture)
+}
+
 impl Art {
-    fn make(id: &str, picture_px: u32) -> Option<Art> {
-        let picture = Picture::load(id)?;
+    fn make(id: &str, picture_px: u32, tint: Option<u32>) -> Option<Art> {
+        let picture = load(id, tint)?;
         let hand = picture.part(false, picture_px);
         let rod = picture.part(true, picture_px);
         // Shadows are made at a quarter of the size and drawn larger: they are soft anyway.
@@ -64,59 +78,74 @@ pub fn picture_px(id: &str, size: f32, height: f32, scale: f32) -> u32 {
 
 #[derive(Default)]
 pub struct Cache {
-    art: Mutex<HashMap<(String, u32), Arc<Art>>>,
-    thumbs: Mutex<HashMap<String, Pixels>>,
+    art: Mutex<HashMap<(Look, u32), Arc<Art>>>,
+    thumbs: Mutex<HashMap<Look, Pixels>>,
     loading: Mutex<HashSet<String>>,
 }
 
 impl Cache {
-    /// The art for a pointer at this size, or `None` while it is made. `ready` runs on the
-    /// worker once it is there.
-    pub fn art(self: &Arc<Self>, id: &str, picture_px: u32, ready: impl FnOnce() + Send + 'static) -> Option<Arc<Art>> {
-        let key = (id.to_string(), picture_px);
-        if let Some(art) = self.art.lock().unwrap().get(&key) {
-            return Some(art.clone());
-        }
-        let job = format!("art:{id}:{picture_px}");
-        if !self.loading.lock().unwrap().insert(job.clone()) {
-            return None;
-        }
-        let cache = self.clone();
-        std::thread::spawn(move || {
-            if let Some(art) = Art::make(&key.0, key.1) {
-                let mut map = cache.art.lock().unwrap();
-                // Keep the pointer in use and a few others.
-                if map.len() > 6 {
-                    map.clear();
-                }
-                map.insert(key, Arc::new(art));
+    /// The art for pointer `id` (an original) at this size in `tint`. While it is made, the
+    /// same pointer in another colour stands in, or `None`. `ready` runs on the worker once
+    /// it is there.
+    pub fn art(self: &Arc<Self>, id: &str, picture_px: u32, tint: Option<u32>, ready: impl FnOnce() + Send + 'static) -> Option<Arc<Art>> {
+        let key = ((id.to_string(), tint), picture_px);
+        {
+            let map = self.art.lock().unwrap();
+            if let Some(art) = map.get(&key) {
+                return Some(art.clone());
             }
-            cache.loading.lock().unwrap().remove(&job);
-            ready();
-        });
-        None
+            let job = format!("art:{id}:{tint:?}:{picture_px}");
+            if self.loading.lock().unwrap().insert(job.clone()) {
+                let cache = self.clone();
+                let key = key.clone();
+                std::thread::spawn(move || {
+                    if let Some(art) = Art::make(&key.0.0, key.1, key.0.1) {
+                        let mut map = cache.art.lock().unwrap();
+                        // Keep the pointers in use and a few others.
+                        if map.len() > 12 {
+                            map.clear();
+                        }
+                        map.insert(key, Arc::new(art));
+                    }
+                    cache.loading.lock().unwrap().remove(&job);
+                    ready();
+                });
+            }
+            map.iter().find(|((look, px), _)| look.0 == id && *px == picture_px).map(|(_, art)| art.clone())
+        }
     }
 
-    pub fn thumb(&self, id: &str) -> Option<Pixels> {
-        self.thumbs.lock().unwrap().get(id).cloned()
+    /// The thumbnail of pointer `id` (an original) in `tint`. One that is missing is made in
+    /// the background, and `ready` runs then; meanwhile another colour of it stands in.
+    pub fn thumb(self: &Arc<Self>, id: &str, tint: Option<u32>, ready: impl Fn() + Send + 'static) -> Option<Pixels> {
+        let look = (id.to_string(), tint);
+        let thumbs = self.thumbs.lock().unwrap();
+        if let Some(p) = thumbs.get(&look) {
+            return Some(p.clone());
+        }
+        self.load_thumbs(vec![look], ready);
+        thumbs.iter().find(|(l, _)| l.0 == id).map(|(_, p)| p.clone())
     }
 
     pub fn forget(&self, id: &str) {
-        self.thumbs.lock().unwrap().remove(id);
-        self.art.lock().unwrap().retain(|k, _| k.0 != id);
+        self.thumbs.lock().unwrap().retain(|k, _| k.0 != id);
+        self.art.lock().unwrap().retain(|k, _| k.0.0 != id);
     }
 
     /// Makes the thumbnails that are missing, from the disk cache where it can.
-    pub fn load_thumbs(self: &Arc<Self>, ids: Vec<String>, ready: impl Fn() + Send + 'static) {
+    pub fn load_thumbs(self: &Arc<Self>, looks: Vec<Look>, ready: impl Fn() + Send + 'static) {
+        let looks: Vec<Look> = looks.into_iter().filter(|l| self.loading.lock().unwrap().insert(format!("thumb:{l:?}"))).collect();
+        if looks.is_empty() {
+            return;
+        }
         let cache = self.clone();
         std::thread::spawn(move || {
-            for id in ids {
-                if cache.thumbs.lock().unwrap().contains_key(&id) {
-                    continue;
+            for look in looks {
+                let have = cache.thumbs.lock().unwrap().contains_key(&look);
+                if !have && let Some(img) = thumb_image(&look.0, look.1) {
+                    cache.thumbs.lock().unwrap().insert(look.clone(), pixels(&img));
                 }
-                if let Some(img) = thumb_image(&id) {
-                    cache.thumbs.lock().unwrap().insert(id, pixels(&img));
-                }
+                cache.loading.lock().unwrap().remove(&format!("thumb:{look:?}"));
             }
             ready();
         });
@@ -130,7 +159,10 @@ fn thumb_cache_path(id: &str) -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join(format!("waypointer/thumbs/{id}-{stamp}-{}.png", meta.len())))
 }
 
-fn thumb_image(id: &str) -> Option<RgbaImage> {
+fn thumb_image(id: &str, tint: Option<u32>) -> Option<RgbaImage> {
+    if tint.is_some() {
+        return Some(load(id, tint)?.thumbnail(128));
+    }
     let cached = thumb_cache_path(id);
     if let Some(path) = &cached
         && let Ok(img) = image::open(path)
