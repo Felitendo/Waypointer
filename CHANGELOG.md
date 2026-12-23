@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.2.0
+
+_2026-12-23_
+
+Welcome to Waypointer `v0.2.0`! This one is about drawing: there is a pencil to write with, you
+can undo a line, and pointers show the colour they draw in.
+
+### Highlights
+
+- A small pencil, the new pointer at first: what you write stays until you clear it, in four thicknesses
+- Undo a line with **Ctrl+Alt+Z** and bring it back with **Ctrl+Alt+Y**, or with `waypointer undo` and `waypointer redo`
+- Every pointer keeps its own colour, and the pencil and the cursor glove are painted in it
+- Duplicate a pointer to have it in more than one colour: the toolbar now starts with a red, a green and a purple glove
+- Choose where the stick comes from: left, middle, right, or no stick at all
+- The laser dot is now a little laser pointer
+- You get your normal cursor on the toolbar, and the pointer fades while clicks go through to your apps
+- Fixed: the pointer shows again after you turned it off by shortcut, and drawings fade while the pointer rests
+
 ## v0.1.1
 
 _2026-11-15_
