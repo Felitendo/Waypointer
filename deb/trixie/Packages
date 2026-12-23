@@ -23,3 +23,28 @@ Description: tiny hand on a stick that points at things on your screen
  It needs a Wayland desktop with layer-shell, such as KDE Plasma, Hyprland or
  Sway.
 
+Package: waypointer
+Version: 0.2.0~deb13
+Architecture: amd64
+Maintainer: Felitendo <felitendoyt@gmail.com>
+Depends: libasound2t64 (>= 1.1.0), libc6 (>= 2.39), libgcc-s1 (>= 4.2), libxkbcommon0 (>= 0.5.0), libwayland-client0, libfontconfig1, libvulkan1, mesa-vulkan-drivers | vulkan-icd, hicolor-icon-theme
+Recommends: xdg-desktop-portal
+Filename: ./waypointer_0.2.0~deb13_amd64.deb
+Size: 75845912
+MD5sum: 41268353e165662048f3b9b557279d78
+SHA1: 727dd11f17d4be2c3447d0b522b6496b24b2f0c1
+SHA256: 1587f5ba496a398f762a769dc808aeae8f3fcdaeff956548b47520356237d036
+Section: utils
+Priority: optional
+Homepage: https://github.com/Felitendo/waypointer
+Description: tiny hand on a stick that points at things on your screen
+ Turn it on and your cursor becomes a toy hand on a stick. Click to tap, drag
+ to draw, and nothing underneath gets clicked. Great for screen shares,
+ recordings and presentations. The Linux version of TinyHand for macOS.
+ .
+ A toolbar at the bottom picks a pencil, one of 36 hands or a laser dot, its
+ ink colour and the volume of the tap sound. On KDE Plasma it also has global
+ shortcuts, holding Alt to click for real, and a double tap on Shift to let
+ clicks through. It needs a Wayland desktop with layer-shell, such as KDE
+ Plasma, Hyprland or Sway.
+

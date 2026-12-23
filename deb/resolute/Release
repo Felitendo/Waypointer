@@ -1,23 +1,23 @@
 Architectures: amd64
 Codename: resolute
 Components: main
-Date: Sun, 15 Nov 2026 03:41:20 +0000
+Date: Wed, 23 Dec 2026 10:43:32 +0000
 Label: waypointer
 Origin: waypointer
 Suite: resolute
 MD5Sum:
- bc6861bd2a9788050c2badc43f07276e             1273 Packages
- 2fbc874262d7e58e925df0ee9d68f096              806 Packages.gz
- 2e21c8aa87512f351b9e431c1df3be27              148 Release
+ 9557b115dcef77a06c382841016d9f87             2556 Packages
+ fe231afc94d60ccad1b534c9b5814fd4              986 Packages.gz
+ 7c759f3fc63b639ad9fc30a05633786d              148 Release
 SHA1:
- 8136308feaaff9df699f8af0e96f561b91ac8932             1273 Packages
- 5187afa2a83f299aa5a85010a430e1900f8ae06e              806 Packages.gz
- 229d140e2faecc411adc1f48e978d9eb3da033c2              148 Release
+ 085d6fc38bdb466d2a8bb6458ec18b40547c227e             2556 Packages
+ 9667beec7a0413f8e901eb9825895c355c7d65c2              986 Packages.gz
+ 17ce58de76c154e739cce60b5fe40da5d8f91048              148 Release
 SHA256:
- 646366077df087ca9ad0cfffbc2b40260072b9281caf18fe07ae321a3eb51817             1273 Packages
- 5a569c76556004b92f1bd07c8e56808977f7752757d9c643a5877cfac8f80cb0              806 Packages.gz
- f9b8cff2b7a58a7b126fbf4540c279e166cd39d839007780783ec1a39c9e9c44              148 Release
+ ce7415daa09dd9b075ed718cf3806528ea1aadcc0fa09b8de3313a50f7d4839d             2556 Packages
+ 560d47ddac28b5db366d618168b833ae3bd450aef19001ac721ff48c164c65e2              986 Packages.gz
+ 225243519674f4b21e39cf6e81af0762eb4f4478de1e6174eced2bb910b44575              148 Release
 SHA512:
- ce24443c7909df823c77a3b1c5824e026142742a0fe3f47e43574c0b68ccb2600ba4202fcf16a045ec510683c5f945db77871fefe4fb08e07b08b106c270fd76             1273 Packages
- 79f8bb7f383c61bd2941ff9414aff302bc3295434b70f439554b5d53a831f391c9d0964d2b5a5c29c39b8a2c620251bfb3a06fbfc4c1e7d1e9f88cfe2f54b2cc              806 Packages.gz
- b8372ab83639b51a4d3b5febe4dae9e0be55fe2525980c2ff04364244978bb7fe808955cd7a22886a8535438e1a300141ad63e75de5e87636663f8ea5bb13073              148 Release
+ 4cb28747eaf61e3ffe0acc01b1022d431ec7128d97dbb4040b038e234fbf256f461d5a1c7f6e0bf420ebae951f7e0542bcc81051ef95f71eef0940489a2b4003             2556 Packages
+ 98b232c13b4335257cd2875d7d1e35f934b1ccb5279315d97b6c7efbdb3b4e74e639c9ab357a14e373a06d0b28c62935e5d2909c1b261af25e5f9c7674b0f261              986 Packages.gz
+ ddfaa3f9606a67bb1d14286c77c96f8e361175c875d9692a24c630b3c5274089255ccc469e5195d4096ceabd67192045ed5cf370de420c2ffd37d5b2319bce27              148 Release
