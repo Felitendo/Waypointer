@@ -13,7 +13,7 @@ use crate::hub::Hub;
 use crate::i18n::{tr, trf};
 use crate::icons;
 use crate::platform;
-use crate::settings::{self, FADES, INKS, InteractKey, Stick, TAP_SOUNDS};
+use crate::settings::{self, FADES, INKS, InteractKey, Stick, TAP_SOUNDS, WIDTHS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -950,6 +950,7 @@ fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
 
 fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     let labels: Vec<&str> = FADES.iter().map(|f| tr(f.1)).collect();
+    let widths: Vec<&str> = WIDTHS.iter().map(|w| tr(w.1)).collect();
     let fade = |key, seconds: f64, pick| {
         segmented(p, key, &labels, FADES.iter().position(|f| (f.0 - seconds).abs() < 0.01).unwrap_or(2), 300.0, true, pick)
     };
@@ -963,6 +964,9 @@ fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
                 fade("fade", st.fade_seconds, |s, i| s.hub.change(|st| st.fade_seconds = FADES[i].0))),
             setting(p, "pencil-fade-row", tr("With the pencil"), None,
                 fade("pencil-fade", st.pencil_fade_seconds, |s, i| s.hub.change(|st| st.pencil_fade_seconds = FADES[i].0))),
+            setting(p, "pencil-width-row", tr("Pencil thickness"), Some(tr("Also in the toolbar, next to the colours.")),
+                segmented(p, "pencil-width", &widths, WIDTHS.iter().position(|w| (w.0 - st.pencil_width).abs() < 0.01).unwrap_or(1), 300.0, true,
+                    |s, i| s.hub.change(|st| st.pencil_width = WIDTHS[i].0))),
         ]))
         .child(text(tr("Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.")).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3).wrap())
 }

@@ -278,7 +278,8 @@ impl Screen {
         self.drawing = true;
         self.hub.set_drawing(true);
         let pencil = self.hub.kind() == hands::PENCIL;
-        let width = (self.size[1] * 0.0055).max(3.0);
+        let thick = if pencil { self.hub.with_settings(|s| s.pencil_width) } else { 1.0 };
+        let width = (self.size[1] * 0.0055).max(3.0) * thick;
         let mut stroke = Stroke::new(start, self.hub.ink(), width);
         stroke.pencil = pencil;
         self.strokes.push(stroke);
@@ -668,7 +669,8 @@ fn above_bar(tray: Tray, content: El) -> El {
         .child(content)
 }
 
-/// The colours for the pointer in use: its own, then the others.
+/// The colours for the pointer in use: its own, then the others. The pencil's thicknesses
+/// come after them.
 fn ink_tray(hub: &Hub, style: &str) -> El {
     let picked = hub.picked_ink(style);
     let mut r = row().key("ink-tray").padding(6.0).gap(2.0).radius(15.0)
@@ -692,6 +694,25 @@ fn ink_tray(hub: &Hub, style: &str) -> El {
         .child(el().size(1.0, 18.0).mx(4.0).fill(Color::WHITE.alpha(0.16)));
     for (id, _, rgb) in crate::settings::INKS {
         r = r.child(dot(id, *rgb, Some(*rgb)));
+    }
+    if hands::base(style) == hands::PENCIL {
+        let now = hub.with_settings(|s| s.pencil_width);
+        r = r.child(el().size(1.0, 18.0).mx(4.0).fill(Color::WHITE.alpha(0.16)));
+        for (i, (width, _)) in crate::settings::WIDTHS.iter().enumerate() {
+            let mut b = el().key(format!("width-{i}")).size(32.0, 32.0).radius(16.0).center().hit().cursor(Cursor::Default)
+                .hover(Color::WHITE.alpha(0.08)).press_scale(0.85);
+            if (now - width).abs() < 0.01 {
+                b = b.child(el().matched("width-selection").size(32.0, 32.0).radius(16.0).fill(Color::WHITE.alpha(0.2))
+                    .pin(Some(0.0), Some(0.0), None, None));
+            }
+            let d = 4.0 + 4.0 * width;
+            let width = *width;
+            r = r.child(b.child(el().size(d, d).radius(d / 2.0).fill(Color::WHITE.alpha(0.9))).on_press(move |s: &mut Screen| {
+                s.hub.change(|st| st.pencil_width = width);
+                s.hub.set_click_through(false);
+                s.close_tray();
+            }));
+        }
     }
     r
 }

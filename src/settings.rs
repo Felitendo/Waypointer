@@ -25,6 +25,9 @@ pub const INKS: &[(&str, &str, u32)] = &[
     ("black", n!("Black"), 0x1D1D21),
 ];
 
+/// How thick the pencil writes, times its usual line.
+pub const WIDTHS: &[(f32, &str)] = &[(0.5, n!("Thin")), (1.0, n!("Medium")), (1.8, n!("Thick")), (3.0, n!("Very thick"))];
+
 /// Drawings fade after this many seconds; 0 keeps them.
 pub const FADES: &[(f64, &str)] = &[(1.0, n!("1 s")), (2.0, n!("2 s")), (3.0, n!("3 s")), (5.0, n!("5 s")), (10.0, n!("10 s")), (0.0, n!("Keep"))];
 
@@ -63,6 +66,8 @@ pub struct Settings {
     pub fade_seconds: f64,
     /// The same for what the pencil draws.
     pub pencil_fade_seconds: f64,
+    /// How thick the pencil writes, one of [`WIDTHS`].
+    pub pencil_width: f32,
     pub hand_sound: bool,
     pub pencil_sound: bool,
     pub laser_sound: bool,
@@ -99,6 +104,7 @@ impl Default for Settings {
             stick: Stick::Right,
             fade_seconds: 3.0,
             pencil_fade_seconds: 0.0,
+            pencil_width: 1.0,
             hand_sound: true,
             pencil_sound: false,
             laser_sound: false,

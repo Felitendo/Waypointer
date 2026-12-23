@@ -123,7 +123,7 @@ first). Rest the pointer on either to pick the ink colour or set the volume. Eve
 keeps its own colour. On the toolbar and the panels you get your normal cursor back.
 
 <p align="center">
-  <img src="res/screenshots/toolbar.png" alt="The toolbar with its pointers, the ink button, the speaker and the close button, and the pencil's colours open above it" width="580">
+  <img src="res/screenshots/toolbar.png" alt="The toolbar with its pointers, the ink button, the speaker and the close button, and the pencil's colours and thicknesses open above it" width="580">
 </p>
 
 You can make your own hand too: describe it, let ChatGPT or another image tool draw it, and
@@ -148,7 +148,14 @@ just the hand.
 </p>
 
 <p align="center">
-  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the pencil's ink colour, the ring where you click, and how long drawings stay" width="640">
+  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the pencil's ink colour, the ring where you click, how long drawings stay, and how thick the pencil writes" width="640">
+</p>
+
+On the **Sound** page you pick the tap sound and its volume, and which pointers play it: the
+hands, the pencil or the laser pointer.
+
+<p align="center">
+  <img src="res/screenshots/sound.png" alt="The Sound page of the settings: the tap sounds, the volume, and the tap sound on for hands and off for the pencil and the laser pointer" width="640">
 </p>
 
 ## Desktops
