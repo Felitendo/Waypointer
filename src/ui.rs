@@ -911,7 +911,7 @@ const PREVIEW: [f32; 2] = [400.0, 190.0];
 const PREVIEW_SCREEN: [f32; 2] = [1333.0, 750.0];
 
 /// A live preview: the hand as it comes onto a screen, the side of its stick and its shadow
-/// too. The fingertip is near the top, the hand in the middle. The pencil is as small as it is.
+/// too. The fingertip is near the top, the hand in the middle.
 fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
     let stage = el().key("preview-hand").size(PREVIEW[0], PREVIEW[1]);
     let [w, h] = PREVIEW_SCREEN;
@@ -920,11 +920,6 @@ fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
     let px = crate::art::picture_px(base, settings::SIZE_RANGE.1, h, 1.0 / p.hair);
     let hub = s.hub.clone();
     let Some(art) = s.hub.art.art(base, px, s.hub.tint_of(style), move || hub.refresh()) else { return stage };
-    if base == hands::PENCIL {
-        let half = arm::PENCIL * st.size / arm::DEFAULT_SIZE / 3.0;
-        let pose = arm::pencil(&art.metrics, st.size, PREVIEW[0] / 2.0 - half, PREVIEW[1] / 2.0 - half, 0.0);
-        return crate::overlay::posed(stage, &art, &pose, st);
-    }
     let motion = Motion { stick: st.stick, ..Motion::default() };
     let (cx, cy) = (w / 2.0, h * 0.45);
     let mut pose = arm::pose(&art.metrics, st.size, w, h, cx, cy, &motion);
@@ -936,11 +931,17 @@ fn preview_hand(p: Paint, s: &Ui, style: &str, st: &settings::Settings) -> El {
     crate::overlay::posed(stage, &art, &pose, st)
 }
 
+/// The hand the preview shows: the pointer in use. The pencil and the laser have no stick to
+/// show, so for them it is the first hand in the toolbar, or the glove.
+fn preview_style(s: &Ui) -> String {
+    let is_hand = |id: &String| !matches!(hands::base(id), hands::PENCIL | hands::LASER);
+    std::iter::once(s.hub.style()).chain(s.hub.pinned()).find(is_hand).unwrap_or_else(|| hands::GLOVE.into())
+}
+
 fn appearance(p: Paint, s: &Ui, st: &settings::Settings) -> El {
-    let style = s.hub.style();
-    let mut preview = el().key("preview").w_full().h(PREVIEW[1]).radius(radius::LG).clip_rounded(radius::LG).center()
-        .linear_gradient(160.0, [(0.0, Color { r: 0.42, g: 0.33, b: 0.62, a: 1.0 }), (1.0, Color { r: 0.16, g: 0.12, b: 0.26, a: 1.0 })]);
-    preview = if style == hands::LASER { preview.child(thumb(s, &style, st.size * PREVIEW_SCREEN[1])) } else { preview.child(preview_hand(p, s, &style, st)) };
+    let preview = el().key("preview").w_full().h(PREVIEW[1]).radius(radius::LG).clip_rounded(radius::LG).center()
+        .linear_gradient(160.0, [(0.0, Color { r: 0.42, g: 0.33, b: 0.62, a: 1.0 }), (1.0, Color { r: 0.16, g: 0.12, b: 0.26, a: 1.0 })])
+        .child(preview_hand(p, s, &preview_style(s), st));
     let stick = STICKS.iter().position(|x| x.0 == st.stick).unwrap_or(2);
     let labels: Vec<&str> = STICKS.iter().map(|x| tr(x.1)).collect();
     page(p, tr("Appearance"))
@@ -1234,6 +1235,21 @@ mod tests {
         rt.pointer_up(20.0, 590.0);
         frames(&mut rt, 30);
         assert!(rt.find("ink-popover").is_none(), "a press elsewhere closes it");
+    }
+
+    #[test]
+    fn the_preview_always_shows_a_hand() {
+        crate::settings::test_config();
+        let hub = Hub::new(settings::Settings::default());
+        let ui = Ui::new(hub.clone());
+        assert_eq!(hub.style(), hands::PENCIL);
+        assert_eq!(preview_style(&ui), hands::GLOVE, "the first hand in the toolbar, not the pencil");
+        hub.change(|s| s.pinned = vec![hands::LASER.into(), "robot".into()]);
+        assert_eq!(preview_style(&ui), "robot");
+        hub.change(|s| s.pinned = vec![hands::LASER.into()]);
+        assert_eq!(preview_style(&ui), hands::GLOVE, "no hand in the toolbar");
+        hub.pick("coral");
+        assert_eq!(preview_style(&ui), "coral", "the hand in use");
     }
 
     #[test]
