@@ -103,6 +103,7 @@ from then on (switch that off in the settings).
 | Hold **Alt** | Click for real: the hand steps aside |
 | Double-tap **Shift** | Clicks go through to the apps and the hand fades, until you double-tap again |
 | **Ctrl+Alt+X** | Clear the drawing |
+| **Ctrl+Alt+Z**, **Ctrl+Alt+Y** | Undo the last line, or bring it back |
 | **Esc** | Clear everything and turn the pointer off |
 
 The pointer at first is a pencil, about as small as your mouse cursor. What you write with it
@@ -133,11 +134,18 @@ pick the PNG. Waypointer checks it and puts it on a stick.
   <img src="res/screenshots/settings.png" alt="The Pointers page of the settings: the toolbar's pointers, all of them to pick from, and the colours of the Cursor glove" width="640">
 </p>
 
-Every setting is in the settings window: shortcuts, which key clicks for real, the toolbar,
-the pointer size, the ink, the tap sound and its volume. On the **Pointers** page you drag
-pointers into the toolbar, out of it, or into a new order. Click one to pick the colour it
-draws in. On the **Drawing** page you pick the ink, how long drawings stay (with the pencil and
-with the others), and whether a ring spreads where you click.
+Every setting is in the settings window: shortcuts, which key clicks for real, the toolbar, the
+pointer size, the ink, the tap sound and its volume. On the **Pointers** page you drag pointers
+into the toolbar, out of it, or into a new order. Click one to pick the colour it draws in, or
+to duplicate it and have it in more than one colour. On the **Drawing** page you pick the ink,
+how long drawings stay (with the pencil and with the others), how thick the pencil writes, and
+whether a ring spreads where you click with a hand or the laser pointer.
+
+On the **General** page you set the shortcuts, which key clicks for real, and the language.
+
+<p align="center">
+  <img src="res/screenshots/general.png" alt="The General page of the settings: shortcuts to turn the pointer on or off, clear the drawing, undo the last line and redo it, and the keys for clicking for real" width="640">
+</p>
 
 On the **Appearance** page you set the pointer's size and its shadow, and where the stick of the
 hands comes from: the left, the middle or the right. You can also turn the stick off and keep
@@ -183,6 +191,7 @@ waypointer toggle
 |---|---|
 | `on`, `off`, `toggle` | Turn the pointer on, off, or flip it |
 | `clear` | Clear the drawing |
+| `undo`, `redo` | Take the last line away, or bring it back |
 | `style <id>` | Switch to a pointer (`pencil`, `laser` or a hand) and turn it on |
 | `sound on`, `off`, `toggle` | Tap sound for the current pointer |
 | `volume <0-100>` | Volume of the tap sound, in percent |

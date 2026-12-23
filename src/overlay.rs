@@ -58,6 +58,8 @@ pub struct Screen {
     pub current: bool,
     pub motion: Motion,
     pub strokes: Vec<Stroke>,
+    /// Lines undone here, to bring back.
+    pub undone: Vec<Stroke>,
     drag_start: Option<[f32; 2]>,
     drawing: bool,
     arrow: bool,
@@ -90,6 +92,7 @@ impl Screen {
             current: index == 0,
             motion: Motion::default(),
             strokes: Vec::new(),
+            undone: Vec::new(),
             drag_start: None,
             drawing: false,
             arrow: false,
@@ -130,12 +133,37 @@ impl Screen {
     }
 
     pub fn turned_off(&mut self) {
-        self.strokes.clear();
+        self.clear();
         self.pointer = None;
         self.drag_start = None;
         self.drawing = false;
         self.hint.clear();
         self.ripples.clear();
+    }
+
+    pub fn clear(&mut self) {
+        self.strokes.clear();
+        self.undone.clear();
+    }
+
+    /// Takes a line away, to bring back with [`Self::redo_line`].
+    pub fn undo_line(&mut self, id: u64, tx: &mut Tx) {
+        if let Some(i) = self.strokes.iter().position(|st| st.id == id) {
+            self.undone.push(self.strokes.remove(i));
+            tx.wake_after(Duration::ZERO);
+        }
+    }
+
+    /// Brings a line back. It fades, if it does, as if just drawn.
+    pub fn redo_line(&mut self, id: u64, tx: &mut Tx) {
+        if let Some(i) = self.undone.iter().position(|st| st.id == id) {
+            let mut stroke = self.undone.remove(i);
+            stroke.finished = Some(tx.clock());
+            // Under the line being drawn, which stays the last.
+            let at = if self.drawing { self.strokes.len().saturating_sub(1) } else { self.strokes.len() };
+            self.strokes.insert(at, stroke);
+            tx.wake_after(Duration::ZERO);
+        }
     }
 
     pub fn show_hint(&mut self, hint: Vec<(String, String)>, now: f64, seconds: f64) {
@@ -251,6 +279,7 @@ impl Screen {
                     self.drawing = false;
                     if let Some(stroke) = self.strokes.last_mut() {
                         stroke.finished = Some(tx.clock());
+                        self.hub.line_done(self.index, stroke.id);
                     }
                     self.hub.set_drawing(false);
                 }
@@ -317,9 +346,12 @@ pub fn poll(s: &mut Screen, t: f64, tx: &mut Tx) -> bool {
         moving |= s.motion.step(dt, target);
         changed |= before != (s.motion.grip_x, s.motion.press);
     }
-    let count = s.strokes.len();
-    s.strokes.retain(|st| !st.gone(t, settings.fade(st.pencil)));
-    changed |= count != s.strokes.len();
+    let gone: Vec<u64> = s.strokes.iter().filter(|st| st.gone(t, settings.fade(st.pencil))).map(|st| st.id).collect();
+    if !gone.is_empty() {
+        s.strokes.retain(|st| !gone.contains(&st.id));
+        s.hub.lines_gone(s.index, &gone);
+        changed = true;
+    }
     if s.strokes.iter().any(|st| st.fades_at(settings.fade(st.pencil)).is_some_and(|at| t >= at)) {
         changed = true;
         moving = true;
@@ -1083,6 +1115,31 @@ mod tests {
         hub.set_sound_on(false);
         hub.pick("glove");
         assert!(hub.sound_on(), "the hands keep theirs");
+    }
+
+    #[test]
+    fn a_line_goes_and_comes_back() {
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
+        hub.activate();
+        sync(&mut rt);
+        drag(&mut rt);
+        drag(&mut rt);
+        let ids = |rt: &mut Runtime<Screen>| {
+            let mut ids = Vec::new();
+            rt.update(|s, _| ids = s.strokes.iter().map(|st| st.id).collect());
+            ids
+        };
+        let both = ids(&mut rt);
+        assert_eq!(both.len(), 2);
+        let (screen, last) = hub.take_undo().expect("a line to undo");
+        assert_eq!((screen, last), (0, both[1]), "the newest line");
+        rt.update(|s, tx| s.undo_line(last, tx));
+        frames(&mut rt, 2);
+        assert_eq!(ids(&mut rt), vec![both[0]]);
+        assert_eq!(hub.take_redo(), Some((0, last)));
+        rt.update(|s, tx| s.redo_line(last, tx));
+        frames(&mut rt, 2);
+        assert_eq!(ids(&mut rt), both, "back where it was");
     }
 
     #[test]

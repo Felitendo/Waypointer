@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use zbus::blocking::{Connection, MessageIterator, Proxy};
@@ -44,6 +45,12 @@ impl Api {
     }
     fn clear(&self) {
         self.hub.clear();
+    }
+    fn undo(&self) {
+        self.hub.undo();
+    }
+    fn redo(&self) {
+        self.hub.redo();
     }
 }
 
@@ -94,6 +101,8 @@ pub fn run_command(hub: &Hub, args: &[String]) -> Result<(), String> {
         "off" => hub.deactivate("command"),
         "toggle" => hub.toggle(),
         "clear" => hub.clear(),
+        "undo" => hub.undo(),
+        "redo" => hub.redo(),
         "style" => {
             let id = args.get(1).cloned().unwrap_or_default();
             if !hub.is_style(&id) {
@@ -178,8 +187,10 @@ impl Services for Desktop {
 }
 
 const COMPONENT: &str = "waypointer";
-const TOGGLE: &str = "toggle-pointer";
-const CLEAR: &str = "clear-drawing";
+pub const TOGGLE: &str = "toggle-pointer";
+pub const CLEAR: &str = "clear-drawing";
+pub const UNDO: &str = "undo-line";
+pub const REDO: &str = "redo-line";
 const EXIT: &str = "exit-pointer";
 
 // Qt's key codes, as KGlobalAccel stores them.
@@ -190,11 +201,17 @@ const META: i32 = 0x1000_0000;
 const ESCAPE: i32 = 0x0100_0000;
 pub const TOGGLE_DEFAULT: i32 = CTRL | ALT | 0x48; // H
 pub const CLEAR_DEFAULT: i32 = CTRL | ALT | 0x58; // X
+pub const UNDO_DEFAULT: i32 = CTRL | ALT | 0x5A; // Z
+pub const REDO_DEFAULT: i32 = CTRL | ALT | 0x59; // Y
+/// What the user can give a key, with the key it has at first.
+pub const ACTIONS: [(&str, i32); 4] = [(TOGGLE, TOGGLE_DEFAULT), (CLEAR, CLEAR_DEFAULT), (UNDO, UNDO_DEFAULT), (REDO, REDO_DEFAULT)];
 
 fn action_id(action: &str) -> Vec<String> {
     let friendly = match action {
         TOGGLE => "Turn the pointer on or off",
         CLEAR => "Clear the drawing",
+        UNDO => "Undo the last line",
+        REDO => "Redo the line you undid",
         _ => "Turn the pointer off (only while it is on)",
     };
     vec![COMPONENT.into(), action.into(), "Waypointer".into(), friendly.into()]
@@ -227,11 +244,39 @@ pub fn key_text(key: i32) -> String {
 
 pub struct Shortcuts {
     pub available: bool,
-    pub toggle: i32,
-    pub clear: i32,
+    /// The key of each of the [`ACTIONS`], in their order. 0 is none.
+    pub keys: [i32; 4],
 }
 
-pub static SHORTCUTS: Mutex<Shortcuts> = Mutex::new(Shortcuts { available: false, toggle: 0, clear: 0 });
+impl Shortcuts {
+    pub fn key(&self, action: &str) -> i32 {
+        ACTIONS.iter().position(|a| a.0 == action).map_or(0, |i| self.keys[i])
+    }
+
+    fn set(&mut self, action: &str, key: i32) {
+        if let Some(i) = ACTIONS.iter().position(|a| a.0 == action) {
+            self.keys[i] = key;
+        }
+    }
+}
+
+pub static SHORTCUTS: Mutex<Shortcuts> = Mutex::new(Shortcuts { available: false, keys: [0; 4] });
+
+/// The settings window's scenes look as on KDE Plasma, and leave KGlobalAccel alone.
+static PRETEND: AtomicBool = AtomicBool::new(false);
+
+pub fn pretend(hub: &Hub) {
+    struct Kde;
+    impl Services for Kde {
+        fn can_track(&self) -> bool {
+            true
+        }
+    }
+    PRETEND.store(true, Ordering::Relaxed);
+    *SHORTCUTS.lock().unwrap() = Shortcuts { available: true, keys: ACTIONS.map(|a| a.1) };
+    hub.set_services(Box::new(Kde));
+    hub.can_hold.store(true, Ordering::Relaxed);
+}
 
 fn kglobalaccel(conn: &Connection) -> zbus::Result<Proxy<'static>> {
     Proxy::new(conn, "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel")
@@ -249,35 +294,32 @@ fn register(conn: &Connection, action: &str, default: i32) -> zbus::Result<i32> 
 
 /// Gives an action a new key. Returns why not, when it can't.
 pub fn assign(action: &str, key: i32) -> Result<(), String> {
+    let (current, ours) = {
+        let s = SHORTCUTS.lock().unwrap();
+        (s.key(action), ACTIONS.iter().any(|a| a.0 != action && s.key(a.0) == key))
+    };
+    if ours {
+        return Err(crate::i18n::trf("{} is already used by Waypointer.", &[&key_text(key)]));
+    }
+    if PRETEND.load(Ordering::Relaxed) {
+        SHORTCUTS.lock().unwrap().set(action, key);
+        return Ok(());
+    }
     let conn = Connection::session().map_err(|e| e.to_string())?;
     let p = kglobalaccel(&conn).map_err(|e| e.to_string())?;
     let free: bool = p.call("isGlobalShortcutAvailable", &(key, COMPONENT)).map_err(|e| e.to_string())?;
-    let current = { let s = SHORTCUTS.lock().unwrap(); if action == TOGGLE { s.toggle } else { s.clear } };
-    let other = { let s = SHORTCUTS.lock().unwrap(); if action == TOGGLE { s.clear } else { s.toggle } };
-    if key == other {
-        return Err(crate::i18n::trf("{} is already used by Waypointer.", &[&key_text(key)]));
-    }
     if !free && key != current {
         return Err(crate::i18n::trf("{} is already in use.", &[&key_text(key)]));
     }
     let keys: Vec<i32> = p.call("setShortcut", &(action_id(action), vec![key], 6u32)).map_err(|e| e.to_string())?;
-    let got = keys.first().copied().unwrap_or(0);
-    let mut s = SHORTCUTS.lock().unwrap();
-    if action == TOGGLE { s.toggle = got } else { s.clear = got }
+    SHORTCUTS.lock().unwrap().set(action, keys.first().copied().unwrap_or(0));
     Ok(())
-}
-
-pub fn set_toggle(key: i32) -> Result<(), String> {
-    assign(TOGGLE, key)
-}
-
-pub fn set_clear(key: i32) -> Result<(), String> {
-    assign(CLEAR, key)
 }
 
 /// Stops all global shortcuts while the user records a new one.
 pub fn block_shortcuts(on: bool) {
-    if let Ok(conn) = Connection::session()
+    if !PRETEND.load(Ordering::Relaxed)
+        && let Ok(conn) = Connection::session()
         && let Ok(p) = kglobalaccel(&conn)
     {
         let _ = p.call::<_, _, ()>("blockGlobalShortcuts", &(on,));
@@ -305,9 +347,8 @@ pub fn start(hub: &Arc<Hub>, tray: Option<crate::tray::TrayHandle>) {
     hub.set_services(Box::new(Desktop { jobs, can_track: kwin }));
 
     if kde_keys {
-        let toggle = register(&conn, TOGGLE, TOGGLE_DEFAULT).unwrap_or(TOGGLE_DEFAULT);
-        let clear = register(&conn, CLEAR, CLEAR_DEFAULT).unwrap_or(CLEAR_DEFAULT);
-        *SHORTCUTS.lock().unwrap() = Shortcuts { available: true, toggle, clear };
+        let keys = ACTIONS.map(|(action, default)| register(&conn, action, default).unwrap_or(default));
+        *SHORTCUTS.lock().unwrap() = Shortcuts { available: true, keys };
         listen_shortcuts(hub.clone());
     }
     watch_session(hub.clone());
@@ -379,6 +420,8 @@ fn listen_shortcuts(hub: Arc<Hub>) {
             match action.as_str() {
                 TOGGLE => hub.toggle(),
                 CLEAR => hub.clear(),
+                UNDO => hub.undo(),
+                REDO => hub.redo(),
                 EXIT => hub.exit(),
                 _ => {}
             }
@@ -503,6 +546,8 @@ mod tests {
     #[test]
     fn keys_read_like_keys() {
         assert_eq!(key_text(TOGGLE_DEFAULT), "Ctrl+Alt+H");
+        assert_eq!(key_text(UNDO_DEFAULT), "Ctrl+Alt+Z");
+        assert_eq!(key_text(REDO_DEFAULT), "Ctrl+Alt+Y");
         assert_eq!(key_text(ESCAPE), "Esc");
     }
 }

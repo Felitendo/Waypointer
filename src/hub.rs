@@ -69,8 +69,17 @@ pub struct Hub {
     settings_window: OnceLock<AppHandle<crate::ui::Ui>>,
     quitting: AtomicBool,
     shift: Mutex<ShiftTaps>,
+    lines: Mutex<Lines>,
     clock: std::time::Instant,
     pub can_hold: AtomicBool,
+}
+
+/// The finished lines on all screens, oldest first, and those undone, last undone last. Each
+/// is (screen, line id): the screens keep the lines themselves.
+#[derive(Default)]
+struct Lines {
+    done: Vec<(usize, u64)>,
+    undone: Vec<(usize, u64)>,
 }
 
 #[derive(Default)]
@@ -92,6 +101,7 @@ impl Hub {
             settings_window: OnceLock::new(),
             quitting: AtomicBool::new(false),
             shift: Mutex::new(ShiftTaps::default()),
+            lines: Mutex::new(Lines::default()),
             clock: std::time::Instant::now(),
             can_hold: AtomicBool::new(false),
         })
@@ -400,6 +410,7 @@ impl Hub {
             return;
         }
         eprintln!("waypointer: pointer off ({reason})");
+        *self.lines.lock().unwrap() = Lines::default();
         for o in self.overlays.lock().unwrap().iter() {
             o.handle.update(|s: &mut Screen, _| s.turned_off());
             o.handle.hide();
@@ -408,8 +419,58 @@ impl Hub {
     }
 
     pub fn clear(&self) {
+        *self.lines.lock().unwrap() = Lines::default();
         for o in self.overlays.lock().unwrap().iter() {
-            o.handle.update(|s: &mut Screen, _| s.strokes.clear());
+            o.handle.update(|s: &mut Screen, _| s.clear());
+        }
+    }
+
+    /// A screen finished a line. What was undone can't come back after it.
+    pub fn line_done(&self, screen: usize, id: u64) {
+        let dropped = {
+            let mut lines = self.lines.lock().unwrap();
+            lines.done.push((screen, id));
+            !std::mem::take(&mut lines.undone).is_empty()
+        };
+        if dropped {
+            for o in self.overlays.lock().unwrap().iter() {
+                o.handle.update(|s: &mut Screen, _| s.undone.clear());
+            }
+        }
+    }
+
+    /// Lines that faded away: there is nothing to undo there.
+    pub fn lines_gone(&self, screen: usize, ids: &[u64]) {
+        self.lines.lock().unwrap().done.retain(|(i, id)| *i != screen || !ids.contains(id));
+    }
+
+    /// The line to take away, from the newest, and on which screen.
+    pub(crate) fn take_undo(&self) -> Option<(usize, u64)> {
+        let mut lines = self.lines.lock().unwrap();
+        let line = lines.done.pop()?;
+        lines.undone.push(line);
+        Some(line)
+    }
+
+    /// The line to bring back, the last one undone first.
+    pub(crate) fn take_redo(&self) -> Option<(usize, u64)> {
+        let mut lines = self.lines.lock().unwrap();
+        let line = lines.undone.pop()?;
+        lines.done.push(line);
+        Some(line)
+    }
+
+    pub fn undo(&self) {
+        let Some((screen, id)) = self.take_undo() else { return };
+        if let Some(o) = self.overlays.lock().unwrap().get(screen) {
+            o.handle.update(move |s: &mut Screen, tx| s.undo_line(id, tx));
+        }
+    }
+
+    pub fn redo(&self) {
+        let Some((screen, id)) = self.take_redo() else { return };
+        if let Some(o) = self.overlays.lock().unwrap().get(screen) {
+            o.handle.update(move |s: &mut Screen, tx| s.redo_line(id, tx));
         }
     }
 
@@ -696,6 +757,24 @@ mod tests {
         hub.delete_copies(|c| c == copy);
         assert!(!hub.is_style(&copy) && !hub.pinned().contains(&copy));
         assert_eq!(hub.style(), "pencil", "the pencil itself is back in use");
+    }
+
+    #[test]
+    fn undo_goes_back_and_redo_forward_until_a_new_line() {
+        crate::settings::test_config();
+        let hub = Hub::new(Settings::default());
+        hub.line_done(0, 1);
+        hub.line_done(1, 2);
+        hub.line_done(0, 3);
+        hub.lines_gone(0, &[3]);
+        assert_eq!(hub.take_undo(), Some((1, 2)), "the newest line still there");
+        assert_eq!(hub.take_undo(), Some((0, 1)));
+        assert_eq!(hub.take_undo(), None);
+        assert_eq!(hub.take_redo(), Some((0, 1)), "back in the order it went");
+        hub.line_done(0, 4);
+        assert_eq!(hub.take_redo(), None, "a new line ends redo");
+        hub.clear();
+        assert_eq!(hub.take_undo(), None, "nothing to undo after clearing");
     }
 
     #[test]

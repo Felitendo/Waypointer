@@ -314,17 +314,26 @@ fn button(p: Paint, key: &str, label: &str, primary: bool) -> El {
 
 // --- General --------------------------------------------------------------------------------
 
-fn shortcut_button(p: Paint, key: &'static str, current: i32, recording: bool) -> El {
+/// The shortcuts on the General page: the action, its rows' key, what it does, and the
+/// button's name for screen readers.
+const SHORTCUT_ROWS: [(&str, &str, &str, &str); 4] = [
+    (platform::TOGGLE, "toggle", n!("Turn the pointer on or off"), n!("Shortcut to turn the pointer on or off")),
+    (platform::CLEAR, "clear", n!("Clear the drawing"), n!("Shortcut to clear the drawing")),
+    (platform::UNDO, "undo", n!("Undo the last line"), n!("Shortcut to undo the last line")),
+    (platform::REDO, "redo", n!("Redo the line you undid"), n!("Shortcut to redo the line you undid")),
+];
+
+fn shortcut_button(p: Paint, key: String, action: &'static str, name: &'static str, current: i32, recording: bool) -> El {
     let label = if recording { tr("Press keys…").to_string() } else if current == 0 { tr("None").into() } else { platform::key_text(current) };
-    let mut b = el().key(key).role("button").label(if key == "toggle-shortcut" { tr("Shortcut to turn the pointer on or off") } else { tr("Shortcut to clear the drawing") })
+    let mut b = el().key(key).role("button").label(tr(name))
         .focusable(true).h(30.0).min_w(130.0).px(12.0).center().radius(radius::MD)
         .fill(if recording { p.accent.alpha(0.18) } else { p.t.control_off })
         .border(if recording { 1.5 } else { 0.0 }, p.accent)
         .hover(p.t.hover).motion(motion::SNAPPY)
         .child(text(label).font(rune::tok::TextStyle::new(12.5, 600.0)).color(p.t.text).a11y_hidden());
     b = b.on_press(move |s: &mut Ui| {
-        let start = s.recording != Some(key);
-        s.recording = if start { Some(key) } else { None };
+        let start = s.recording != Some(action);
+        s.recording = if start { Some(action) } else { None };
         s.shortcut_error = None;
         platform::block_shortcuts(start);
     });
@@ -351,8 +360,7 @@ fn on_key(s: &mut Ui, event: &rune::KeyEvent, _tx: &mut Tx) -> bool {
     if mods.logo { key |= 0x1000_0000; }
     s.recording = None;
     platform::block_shortcuts(false);
-    let result = if which == "toggle-shortcut" { platform::set_toggle(key) } else { platform::set_clear(key) };
-    s.shortcut_error = result.err();
+    s.shortcut_error = platform::assign(which, key).err();
     s.hub.refresh_tray();
     true
 }
@@ -377,16 +385,18 @@ fn qt_key(key: &rune::Key) -> Option<i32> {
 }
 
 fn general(p: Paint, s: &Ui, st: &settings::Settings) -> El {
-    let shortcuts = { let k = platform::SHORTCUTS.lock().unwrap(); (k.available, k.toggle, k.clear) };
+    let (available, keys) = { let k = platform::SHORTCUTS.lock().unwrap(); (k.available, SHORTCUT_ROWS.map(|r| k.key(r.0))) };
     let can_hold = s.hub.can_hold.load(std::sync::atomic::Ordering::Relaxed);
     let can_track = s.hub.can_track();
     let mut g = page(p, tr("General"));
 
-    let shortcut_card = if shortcuts.0 {
-        let mut c = card(p, "shortcuts", Some(tr("Shortcuts")), [
-            setting(p, "toggle-row", tr("Turn the pointer on or off"), None, shortcut_button(p, "toggle-shortcut", shortcuts.1, s.recording == Some("toggle-shortcut"))),
-            setting(p, "clear-row", tr("Clear the drawing"), None, shortcut_button(p, "clear-shortcut", shortcuts.2, s.recording == Some("clear-shortcut"))),
-        ]);
+    let shortcut_card = if available {
+        let rows = std::array::from_fn::<_, 4, _>(|i| {
+            let (action, key, what, name) = SHORTCUT_ROWS[i];
+            let button = shortcut_button(p, format!("{key}-shortcut"), action, name, keys[i], s.recording == Some(action));
+            setting(p, &format!("{key}-row"), tr(what), None, button)
+        });
+        let mut c = card(p, "shortcuts", Some(tr("Shortcuts")), rows);
         if let Some(e) = &s.shortcut_error {
             c = c.child(text(e.as_str()).font(type_::LABEL).color(Color { r: 0.95, g: 0.35, b: 0.3, a: 1.0 }).ml(space::S3));
         }
@@ -443,8 +453,9 @@ fn general(p: Paint, s: &Ui, st: &settings::Settings) -> El {
                 .on_press(|s: &mut Ui| {
                     if s.confirm_reset {
                         s.hub.change(|st| st.reset());
-                        let _ = platform::set_toggle(platform::TOGGLE_DEFAULT);
-                        let _ = platform::set_clear(platform::CLEAR_DEFAULT);
+                        for (action, key) in platform::ACTIONS {
+                            let _ = platform::assign(action, key);
+                        }
                         s.confirm_reset = false;
                     } else {
                         s.confirm_reset = true;

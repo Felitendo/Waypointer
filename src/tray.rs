@@ -77,14 +77,14 @@ impl ksni::Tray for Tray {
         let sound = self.hub.sound_on();
         vec![
             StandardItem {
-                label: with_key(if on { tr("Turn Pointer Off") } else { tr("Turn Pointer On") }, shortcuts.toggle),
+                label: with_key(if on { tr("Turn Pointer Off") } else { tr("Turn Pointer On") }, shortcuts.key(platform::TOGGLE)),
                 icon_name: if on { "process-stop".into() } else { "tool-pointer".into() },
                 activate: Box::new(|t: &mut Self| t.hub.toggle()),
                 ..Default::default()
             }
             .into(),
             StandardItem {
-                label: with_key(tr("Clear Drawing"), shortcuts.clear),
+                label: with_key(tr("Clear Drawing"), shortcuts.key(platform::CLEAR)),
                 icon_name: "edit-clear-all".into(),
                 activate: Box::new(|t: &mut Self| t.hub.clear()),
                 ..Default::default()

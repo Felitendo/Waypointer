@@ -32,6 +32,7 @@ Without a command, Waypointer starts in the system tray.
 Commands (they start Waypointer when it isn't running):
   on, off, toggle      turn the pointer on, off, or flip it
   clear                clear the drawing
+  undo, redo           take the last line away, or bring it back
   style <id>           switch to a pointer (pencil, laser or a hand) and turn it on
   sound on|off|toggle  the tap sound of the current pointer
   volume <0-100>       the tap sound's volume in percent
@@ -102,7 +103,9 @@ fn main() {
         }
     };
 
-    if !headless {
+    if headless {
+        platform::pretend(&hub);
+    } else {
         hub.sound.start(&settings.tap_sound, settings.volume);
         keystate::start(hub.clone());
         let tray = tray::start(hub.clone());
