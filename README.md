@@ -152,7 +152,7 @@ On the **General** page you set the shortcuts, whether **Ctrl+Alt+1** to **Ctrl+
 pointers, which key clicks for real, and the language.
 
 <p align="center">
-  <img src="res/screenshots/general.png" alt="The General page of the settings: shortcuts to turn the pointer on or off, clear the drawing, undo the last line and redo it, and the keys for clicking for real" width="640">
+  <img src="res/screenshots/general.png" alt="The General page of the settings: shortcuts to turn the pointer on or off, clear the drawing, undo the last line and redo it, the switch for Ctrl+Alt+1 to 8, and the keys for clicking for real" width="640">
 </p>
 
 On the **Appearance** page you set the pointer's size and its shadow, and where the stick of the
@@ -164,7 +164,7 @@ just the hand.
 </p>
 
 <p align="center">
-  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the pencil's ink colour, the ring where you click, how long drawings stay, and how thick the pencil writes" width="640">
+  <img src="res/screenshots/drawing.png" alt="The Drawing page of the settings: the pencil's ink colour, the ring where you click, how long drawings stay, how thick the pencil writes, and the keys to hold while drawing" width="640">
 </p>
 
 On the **Sound** page you pick the tap sound and its volume, and which pointers play it: the
