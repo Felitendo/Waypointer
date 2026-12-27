@@ -463,6 +463,8 @@ fn watch_session(hub: Arc<Hub>) {
             if msg.body().deserialize::<bool>().unwrap_or(false) {
                 hub.deactivate("going to sleep");
             }
+            // Going to sleep and waking up: the sound may not survive it.
+            hub.sound.reset();
         }
     });
 }

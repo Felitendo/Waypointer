@@ -2,10 +2,12 @@
 //! thread of its own, so a slow audio device never holds up the pointer.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 
 use rodio::buffer::SamplesBuffer;
-use rodio::{Decoder, Source};
+use rodio::{CpalError, CpalErrorKind, Decoder, DeviceSinkBuilder, MixerDeviceSink, Source};
 
 use crate::hands;
 use crate::settings::TAP_SOUNDS;
@@ -15,6 +17,7 @@ enum Job {
     Volume(f32),
     Play,
     Preview(String),
+    Reset,
 }
 
 pub struct Sound {
@@ -42,7 +45,8 @@ impl Sound {
             .spawn(move || {
                 let sounds = load_all();
                 let mut current = choice;
-                let mut sink: Option<rodio::MixerDeviceSink> = None;
+                let mut sink: Option<MixerDeviceSink> = None;
+                let lost = Arc::new(AtomicBool::new(false));
                 for job in rx {
                     let name = match job {
                         Job::Load(name) => {
@@ -53,11 +57,18 @@ impl Sound {
                             volume = v;
                             continue;
                         }
+                        Job::Reset => {
+                            sink = None;
+                            continue;
+                        }
                         Job::Play => current.clone(),
                         Job::Preview(name) => name,
                     };
+                    if lost.swap(false, Ordering::Relaxed) {
+                        sink = None;
+                    }
                     if sink.is_none() {
-                        sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| eprintln!("waypointer: no audio device: {e}")).ok();
+                        sink = open(&lost);
                     }
                     if volume <= 0.0 {
                         continue;
@@ -85,6 +96,11 @@ impl Sound {
         self.send(Job::Volume(volume));
     }
 
+    /// Lets go of the audio device. The next sound opens it again.
+    pub fn reset(&self) {
+        self.send(Job::Reset);
+    }
+
     pub fn play(&self) {
         self.send(Job::Play);
     }
@@ -92,6 +108,29 @@ impl Sound {
     pub fn preview(&self, name: &str) {
         self.send(Job::Preview(name.to_string()));
     }
+}
+
+/// Opens the audio device. `lost` tells when it stopped for good and has to be opened again.
+fn open(lost: &Arc<AtomicBool>) -> Option<MixerDeviceSink> {
+    let lost = lost.clone();
+    let on_error = move |e: CpalError| {
+        eprintln!("waypointer: audio: {e}");
+        if is_lost(e.kind()) {
+            lost.store(true, Ordering::Relaxed);
+        }
+    };
+    let mut sink = DeviceSinkBuilder::from_default_device()
+        .and_then(|device| device.with_error_callback(on_error).open_stream())
+        .or_else(|_| DeviceSinkBuilder::open_default_sink())
+        .map_err(|e| eprintln!("waypointer: no audio device: {e}"))
+        .ok()?;
+    sink.log_on_drop(false);
+    Some(sink)
+}
+
+/// Whether the sound is gone after this error. It goes on by itself after the others.
+fn is_lost(error: CpalErrorKind) -> bool {
+    !matches!(error, CpalErrorKind::Xrun | CpalErrorKind::RealtimeDenied | CpalErrorKind::DeviceChanged)
 }
 
 fn load_all() -> HashMap<String, SamplesBuffer> {
