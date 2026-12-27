@@ -219,6 +219,8 @@
  "Left": "Слева",
  "Middle": "Посередине",
  "Right": "Справа",
+ "Switch pointers with {} to {}": "Переключать указатели: от {} до {}",
+ "Picks them in toolbar order while the pointer is on.": "Выбирает их по порядку на панели, пока указатель включён.",
  "Hold while drawing": "Удерживай при рисовании",
  "Straight line": "Прямая линия",
  "Arrow": "Стрелка",

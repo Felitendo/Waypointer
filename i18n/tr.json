@@ -219,6 +219,8 @@
  "Left": "Sol",
  "Middle": "Orta",
  "Right": "Sağ",
+ "Switch pointers with {} to {}": "İşaretçiyi {} ile {} arasındaki tuşlarla değiştir",
+ "Picks them in toolbar order while the pointer is on.": "İşaretçi açıkken çubuktaki sırayla seçer.",
  "Hold while drawing": "Çizerken basılı tut",
  "Straight line": "Düz çizgi",
  "Arrow": "Ok",

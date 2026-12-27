@@ -219,6 +219,8 @@
  "Left": "左",
  "Middle": "中",
  "Right": "右",
+ "Switch pointers with {} to {}": "用 {} 到 {} 切换指针",
+ "Picks them in toolbar order while the pointer is on.": "指针开启时，按工具栏中的顺序选择。",
  "Hold while drawing": "绘图时按住",
  "Straight line": "直线",
  "Arrow": "箭头",

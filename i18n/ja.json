@@ -219,6 +219,8 @@
  "Left": "左",
  "Middle": "中央",
  "Right": "右",
+ "Switch pointers with {} to {}": "{} から {} でポインターを切り替え",
+ "Picks them in toolbar order while the pointer is on.": "ポインターがオンの間、ツールバーの順に選びます。",
  "Hold while drawing": "描きながら押すキー",
  "Straight line": "直線",
  "Arrow": "矢印",

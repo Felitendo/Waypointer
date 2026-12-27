@@ -102,6 +102,7 @@ from then on (switch that off in the settings).
 | Hold **Ctrl** while drawing | End the line in an arrowhead |
 | Hold **Shift** while drawing | Straight line (add **Ctrl** for a straight arrow) |
 | Hold **Alt** while drawing | Rectangle (add **Shift** for a square) |
+| **Ctrl+Alt+1** to **Ctrl+Alt+8** | Switch to that pointer of the toolbar |
 | Hold **Alt** | Click for real: the hand steps aside |
 | Double-tap **Shift** | Clicks go through to the apps and the hand fades, until you double-tap again |
 | **Ctrl+Alt+X** | Clear the drawing |
@@ -147,7 +148,8 @@ how long drawings stay (with the pencil and with the others), how thick the penc
 whether a ring spreads where you click with a hand or the laser pointer. It also lists the keys
 to hold for straight lines, arrows and rectangles.
 
-On the **General** page you set the shortcuts, which key clicks for real, and the language.
+On the **General** page you set the shortcuts, whether **Ctrl+Alt+1** to **Ctrl+Alt+8** switch
+pointers, which key clicks for real, and the language.
 
 <p align="center">
   <img src="res/screenshots/general.png" alt="The General page of the settings: shortcuts to turn the pointer on or off, clear the drawing, undo the last line and redo it, and the keys for clicking for real" width="640">

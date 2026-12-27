@@ -219,6 +219,8 @@
  "Left": "Links",
  "Middle": "Midden",
  "Right": "Rechts",
+ "Switch pointers with {} to {}": "Wissel van aanwijzer met {} tot {}",
+ "Picks them in toolbar order while the pointer is on.": "Kiest ze in de volgorde van de balk zolang de aanwijzer aan staat.",
  "Hold while drawing": "Vasthouden tijdens het tekenen",
  "Straight line": "Rechte lijn",
  "Arrow": "Pijl",

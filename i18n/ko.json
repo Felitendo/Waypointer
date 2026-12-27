@@ -219,6 +219,8 @@
  "Left": "왼쪽",
  "Middle": "가운데",
  "Right": "오른쪽",
+ "Switch pointers with {} to {}": "{}부터 {}까지로 포인터 전환",
+ "Picks them in toolbar order while the pointer is on.": "포인터가 켜져 있는 동안 도구 모음 순서대로 고릅니다.",
  "Hold while drawing": "그리는 동안 누르기",
  "Straight line": "직선",
  "Arrow": "화살표",

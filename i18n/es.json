@@ -219,6 +219,8 @@
  "Left": "Izquierda",
  "Middle": "Centro",
  "Right": "Derecha",
+ "Switch pointers with {} to {}": "Cambiar de puntero con {} a {}",
+ "Picks them in toolbar order while the pointer is on.": "Los elige en el orden de la barra mientras el puntero está activado.",
  "Hold while drawing": "Mantén al dibujar",
  "Straight line": "Línea recta",
  "Arrow": "Flecha",

@@ -219,6 +219,8 @@
  "Left": "Ліворуч",
  "Middle": "Посередині",
  "Right": "Праворуч",
+ "Switch pointers with {} to {}": "Перемикати вказівники: від {} до {}",
+ "Picks them in toolbar order while the pointer is on.": "Вибирає їх за порядком на панелі, поки вказівник увімкнено.",
  "Hold while drawing": "Утримуй під час малювання",
  "Straight line": "Пряма лінія",
  "Arrow": "Стрілка",

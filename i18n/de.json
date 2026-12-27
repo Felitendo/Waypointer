@@ -219,6 +219,8 @@
  "Left": "Links",
  "Middle": "Mitte",
  "Right": "Rechts",
+ "Switch pointers with {} to {}": "Zeiger wechseln mit {} bis {}",
+ "Picks them in toolbar order while the pointer is on.": "Wählt sie in der Reihenfolge der Toolbar, solange der Zeiger an ist.",
  "Hold while drawing": "Beim Zeichnen halten",
  "Straight line": "Gerade Linie",
  "Arrow": "Pfeil",

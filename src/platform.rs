@@ -158,6 +158,7 @@ pub fn send(command: &[String]) -> Result<(), String> {
 
 enum Job {
     Esc(bool),
+    PointerKeys(usize),
     Tracking(bool),
     Areas,
     Tray,
@@ -171,6 +172,9 @@ pub struct Desktop {
 impl Services for Desktop {
     fn set_esc(&self, on: bool) {
         let _ = self.jobs.send(Job::Esc(on));
+    }
+    fn set_pointer_keys(&self, count: usize) {
+        let _ = self.jobs.send(Job::PointerKeys(count));
     }
     fn set_tracking(&self, on: bool) {
         let _ = self.jobs.send(Job::Tracking(on));
@@ -192,6 +196,8 @@ pub const CLEAR: &str = "clear-drawing";
 pub const UNDO: &str = "undo-line";
 pub const REDO: &str = "redo-line";
 const EXIT: &str = "exit-pointer";
+/// With a number from 1 on: picks that pointer of the toolbar.
+const POINTER: &str = "pointer-";
 
 // Qt's key codes, as KGlobalAccel stores them.
 const CTRL: i32 = 0x0400_0000;
@@ -206,7 +212,24 @@ pub const REDO_DEFAULT: i32 = CTRL | ALT | 0x59; // Y
 /// What the user can give a key, with the key it has at first.
 pub const ACTIONS: [(&str, i32); 4] = [(TOGGLE, TOGGLE_DEFAULT), (CLEAR, CLEAR_DEFAULT), (UNDO, UNDO_DEFAULT), (REDO, REDO_DEFAULT)];
 
+/// The key that picks the pointer at place `i` of the toolbar, at first: Ctrl+Alt+1 and so on.
+pub fn pointer_key(i: usize) -> i32 {
+    CTRL | ALT | (0x31 + i as i32)
+}
+
+fn pointer_action(i: usize) -> String {
+    format!("{POINTER}{}", i + 1)
+}
+
+/// The place in the toolbar an action picks, if it is one of those.
+fn pointer_place(action: &str) -> Option<usize> {
+    action.strip_prefix(POINTER)?.parse::<usize>().ok()?.checked_sub(1)
+}
+
 fn action_id(action: &str) -> Vec<String> {
+    if let Some(i) = pointer_place(action) {
+        return vec![COMPONENT.into(), action.into(), "Waypointer".into(), format!("Pick pointer {} of the toolbar (only while the pointer is on)", i + 1)];
+    }
     let friendly = match action {
         TOGGLE => "Turn the pointer on or off",
         CLEAR => "Clear the drawing",
@@ -358,13 +381,24 @@ pub fn start(hub: &Arc<Hub>, tray: Option<crate::tray::TrayHandle>) {
         .name("waypointer desktop".into())
         .spawn(move || {
             let mut esc = false;
+            let mut pointers = 0;
             for job in rx {
                 match job {
                     Job::Esc(on) if kde_keys && on != esc => {
                         esc = on;
-                        let _ = if on { register_esc(&conn) } else { kglobalaccel(&conn).and_then(|p| p.call::<_, _, ()>("setInactive", &(action_id(EXIT),))) };
+                        let _ = if on { register_esc(&conn) } else { let_go(&conn, EXIT) };
                     }
                     Job::Esc(_) => {}
+                    Job::PointerKeys(count) if kde_keys => {
+                        for i in pointers..count {
+                            let _ = register(&conn, &pointer_action(i), pointer_key(i));
+                        }
+                        for i in count..pointers {
+                            let _ = let_go(&conn, &pointer_action(i));
+                        }
+                        pointers = count;
+                    }
+                    Job::PointerKeys(_) => {}
                     Job::Tracking(on) if kwin => {
                         if on {
                             let _ = load_script(&conn, "waypointer-track", TRACK_SCRIPT);
@@ -400,6 +434,11 @@ fn register_esc(conn: &Connection) -> zbus::Result<()> {
     Ok(())
 }
 
+/// Gives an action's key back to the other apps, until it is registered again.
+fn let_go(conn: &Connection, action: &str) -> zbus::Result<()> {
+    kglobalaccel(conn)?.call("setInactive", &(action_id(action),))
+}
+
 fn listen_shortcuts(hub: Arc<Hub>) {
     std::thread::spawn(move || {
         let Ok(conn) = Connection::session() else { return };
@@ -423,7 +462,11 @@ fn listen_shortcuts(hub: Arc<Hub>) {
                 UNDO => hub.undo(),
                 REDO => hub.redo(),
                 EXIT => hub.exit(),
-                _ => {}
+                other => {
+                    if let Some(i) = pointer_place(other) {
+                        hub.pick_pinned(i);
+                    }
+                }
             }
         }
     });
@@ -528,8 +571,9 @@ pub fn clean_up() {
     if let Ok(conn) = Connection::session() {
         unload_script(&conn, "waypointer-areas");
         unload_script(&conn, "waypointer-track");
-        if let Ok(p) = kglobalaccel(&conn) {
-            let _ = p.call::<_, _, ()>("setInactive", &(action_id(EXIT),));
+        let _ = let_go(&conn, EXIT);
+        for i in 0..crate::hands::MAX_PINNED {
+            let _ = let_go(&conn, &pointer_action(i));
         }
     }
     let _ = std::fs::remove_file(state_file());
@@ -551,5 +595,14 @@ mod tests {
         assert_eq!(key_text(UNDO_DEFAULT), "Ctrl+Alt+Z");
         assert_eq!(key_text(REDO_DEFAULT), "Ctrl+Alt+Y");
         assert_eq!(key_text(ESCAPE), "Esc");
+        assert_eq!(key_text(pointer_key(0)), "Ctrl+Alt+1");
+        assert_eq!(key_text(pointer_key(7)), "Ctrl+Alt+8");
+    }
+
+    #[test]
+    fn pointer_actions_name_their_place() {
+        assert_eq!(pointer_place(&pointer_action(3)), Some(3));
+        assert_eq!(pointer_place("pointer-0"), None);
+        assert_eq!(pointer_place(TOGGLE), None);
     }
 }

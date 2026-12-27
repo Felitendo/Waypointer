@@ -77,6 +77,8 @@ pub struct Settings {
     pub interact_key: InteractKey,
     pub interact_keeps_hand: bool,
     pub double_shift: bool,
+    /// Ctrl+Alt+1 to 8 pick the pointers of the toolbar while the pointer is on.
+    pub pointer_shortcuts: bool,
     /// A ring spreads where you click or start a line. Never with the pencil.
     pub ripples: bool,
     /// The colour each pointer draws in, where the user picked one: its id, then `0xRRGGBB`.
@@ -113,6 +115,7 @@ impl Default for Settings {
             interact_key: InteractKey::Alt,
             interact_keeps_hand: false,
             double_shift: true,
+            pointer_shortcuts: true,
             ripples: true,
             inks: hands::DEFAULT_INKS.iter().map(|(id, ink)| (id.to_string(), *ink)).collect(),
             copies: hands::DEFAULT_COPIES.iter().map(|s| s.to_string()).collect(),

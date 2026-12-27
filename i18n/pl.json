@@ -219,6 +219,8 @@
  "Left": "Lewo",
  "Middle": "Środek",
  "Right": "Prawo",
+ "Switch pointers with {} to {}": "Przełączaj wskaźniki klawiszami od {} do {}",
+ "Picks them in toolbar order while the pointer is on.": "Wybiera je w kolejności z paska, gdy wskaźnik jest włączony.",
  "Hold while drawing": "Przytrzymaj podczas rysowania",
  "Straight line": "Linia prosta",
  "Arrow": "Strzałka",

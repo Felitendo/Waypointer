@@ -20,6 +20,8 @@ use crate::sound::Sound;
 pub trait Services: Send + Sync {
     /// Esc turns the pointer off, but only while it is on.
     fn set_esc(&self, _on: bool) {}
+    /// So many pointers of the toolbar have a shortcut now: none while the pointer is off.
+    fn set_pointer_keys(&self, _count: usize) {}
     /// Follow the cursor while clicks pass through to the apps.
     fn set_tracking(&self, _on: bool) {}
     /// Ask where the panels are and where the cursor is; answered with `Hub::areas`.
@@ -364,6 +366,13 @@ impl Hub {
         self.change(|s| s.pointer = id);
     }
 
+    /// Picks the pointer at place `i` of the toolbar.
+    pub fn pick_pinned(&self, i: usize) {
+        if let Some(id) = self.pinned().get(i) {
+            self.pick(id);
+        }
+    }
+
     // --- on and off ---------------------------------------------------------------------
 
     pub fn mode(&self) -> Mode {
@@ -561,6 +570,7 @@ impl Hub {
             self.services().set_tracking(after.tracking);
         }
         self.services().set_esc(after.active && !after.click_through);
+        self.services().set_pointer_keys(if after.active && s.pointer_shortcuts { self.pinned().len() } else { 0 });
         if before != after && (before.active || after.active) {
             // They read the mode as they draw.
             for o in overlays.iter() {
@@ -843,6 +853,36 @@ mod tests {
         tap_shift(&hub);
         assert!(!hub.mode().click_through, "Shift twice while drawing is no double tap");
         hub.set_drawing(false);
+    }
+
+    #[test]
+    fn the_toolbars_pointers_have_shortcuts_while_it_is_on() {
+        #[derive(Clone, Default)]
+        struct Desktop(Arc<Mutex<usize>>);
+        impl Services for Desktop {
+            fn set_pointer_keys(&self, count: usize) {
+                *self.0.lock().unwrap() = count;
+            }
+        }
+        crate::settings::test_config();
+        let hub = Hub::new(Settings { hint_shown: true, ..Settings::default() });
+        let desktop = Desktop::default();
+        hub.set_services(Box::new(desktop.clone()));
+        let keys = || *desktop.0.lock().unwrap();
+        hub.activate();
+        assert_eq!(keys(), hands::DEFAULT_PINNED.len());
+        hub.change(|s| s.pinned = vec!["robot".into(), "glove".into()]);
+        assert_eq!(keys(), 2, "as many as there are pointers");
+        hub.pick_pinned(1);
+        assert_eq!(hub.style(), "glove");
+        hub.pick_pinned(5);
+        assert_eq!(hub.style(), "glove", "nothing at that place");
+        hub.change(|s| s.pointer_shortcuts = false);
+        assert_eq!(keys(), 0, "switched off");
+        hub.change(|s| s.pointer_shortcuts = true);
+        assert_eq!(keys(), 2);
+        hub.deactivate("test");
+        assert_eq!(keys(), 0, "other apps get them back");
     }
 
     /// Ctrl+Alt+H, the default shortcut: Alt, the key that lets clicks through, is held in it.

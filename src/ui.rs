@@ -391,12 +391,16 @@ fn general(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     let mut g = page(p, tr("General"));
 
     let shortcut_card = if available {
-        let rows = std::array::from_fn::<_, 4, _>(|i| {
+        let [toggle, clear, undo, redo] = std::array::from_fn::<_, 4, _>(|i| {
             let (action, key, what, name) = SHORTCUT_ROWS[i];
             let button = shortcut_button(p, format!("{key}-shortcut"), action, name, keys[i], s.recording == Some(action));
             setting(p, &format!("{key}-row"), tr(what), None, button)
         });
-        let mut c = card(p, "shortcuts", Some(tr("Shortcuts")), rows);
+        let last = platform::pointer_key(hands::MAX_PINNED - 1);
+        let switch = toggle_row(p, "pointer-shortcuts", &trf("Switch pointers with {} to {}", &[&platform::key_text(platform::pointer_key(0)), &platform::key_text(last)]),
+            Some(tr("Picks them in toolbar order while the pointer is on.")), st.pointer_shortcuts, true,
+            |s| s.hub.change(|st| st.pointer_shortcuts = !st.pointer_shortcuts));
+        let mut c = card(p, "shortcuts", Some(tr("Shortcuts")), [toggle, clear, undo, redo, switch]);
         if let Some(e) = &s.shortcut_error {
             c = c.child(text(e.as_str()).font(type_::LABEL).color(Color { r: 0.95, g: 0.35, b: 0.3, a: 1.0 }).ml(space::S3));
         }
@@ -706,14 +710,17 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
     let pinned = s.hub.pinned();
     let drag = s.pin_drag.as_ref().filter(|g| g.moving);
     let mut bar = row().key("pinned").gap(6.0).padding(space::S3).flex_wrap().on_layout(|s: &mut Ui, r| s.pin_area = Some(r));
+    let keys = st.pointer_shortcuts && platform::SHORTCUTS.lock().unwrap().available;
     for (i, id) in pinned.iter().enumerate() {
         let current = *id == st.pointer;
+        let title = s.hub.title(id);
+        let tip = if keys { format!("{title} ({})", platform::key_text(platform::pointer_key(i))) } else { title.clone() };
         let lifted = drag.is_some_and(|g| g.out && g.from == Some(i));
         let key = format!("pinned-{id}");
         let (pick, click) = (id.clone(), key.clone());
         let mut item = col().key(key).w(72.0).gap(4.0).center().padding(6.0).radius(radius::LG)
             .fill(if lifted { p.t.card } else if current { p.accent.alpha(0.14) } else { Color::TRANSPARENT })
-            .hover(p.t.hover).press_scale(0.95).help(s.hub.title(id))
+            .hover(p.t.hover).press_scale(0.95).help(tip)
             .on_layout(move |s: &mut Ui, r| {
                 if s.pin_slots.len() <= i {
                     s.pin_slots.resize(i + 1, [0.0; 4]);
@@ -723,7 +730,7 @@ fn pointers(p: Paint, s: &Ui, st: &settings::Settings) -> El {
             .on_drag(move |s: &mut Ui, d: &mut Drag, tx| drag_pin(s, &pick.clone(), Some(i), d, tx))
             .on_press(move |s: &mut Ui| open_ink(s, &pinned_id(s, i), &click))
             .child(thumb(s, id, 48.0))
-            .child(text(s.hub.title(id)).font(rune::tok::TextStyle::new(11.0, 500.0)).color(p.t.text_secondary).truncate());
+            .child(text(title).font(rune::tok::TextStyle::new(11.0, 500.0)).color(p.t.text_secondary).truncate());
         if let Some(badge) = copy_badge(p, id) {
             item = item.child(badge.absolute(50.0, 4.0));
         }

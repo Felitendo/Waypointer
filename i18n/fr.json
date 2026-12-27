@@ -219,6 +219,8 @@
  "Left": "Gauche",
  "Middle": "Milieu",
  "Right": "Droite",
+ "Switch pointers with {} to {}": "Changer de pointeur avec {} à {}",
+ "Picks them in toolbar order while the pointer is on.": "Les choisit dans l'ordre de la barre tant que le pointeur est activé.",
  "Hold while drawing": "À maintenir en dessinant",
  "Straight line": "Ligne droite",
  "Arrow": "Flèche",
