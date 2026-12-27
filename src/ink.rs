@@ -1,5 +1,5 @@
-//! Lines drawn with the pointer, with an arrowhead while Ctrl is held, fading after a while
-//! unless drawings are kept.
+//! Lines drawn with the pointer, fading after a while unless drawings are kept. Keys held while
+//! drawing make them straight, a box, or an arrow: see [`Held`].
 //!
 //! The pointer comes in whole pixels, so a slow line is a staircase. A stroke walks its points
 //! every [`STEP`] points, evens that out over a few points around each (a Gaussian), and draws
@@ -24,6 +24,47 @@ const EVERY: usize = 3;
 /// How many curves at a line's end can still change when a point comes in.
 pub const UNSTABLE: usize = (RADIUS + 1).div_ceil(EVERY) + 4;
 
+/// How close to a slant of 45° a straight line has to be to snap to it. TinyHand's.
+const SNAP: f32 = std::f32::consts::PI / 30.0;
+/// A straight line is cut into pieces this long at most, in points, so each lies in few tiles.
+const PIECE: f32 = 64.0;
+
+/// The keys held while drawing. Ctrl ends the line in an arrowhead, the others pick the
+/// [`Shape`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Held {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+/// What a drag draws, from where it starts to where it ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Shape {
+    /// The line as it was drawn.
+    #[default]
+    Free,
+    Line,
+    Rectangle,
+    Square,
+}
+
+impl Held {
+    pub fn shape(self) -> Shape {
+        match (self.alt, self.shift) {
+            (true, false) => Shape::Rectangle,
+            (true, true) => Shape::Square,
+            (false, true) => Shape::Line,
+            (false, false) => Shape::Free,
+        }
+    }
+
+    /// Whether a key of `other` is not held here.
+    pub fn lacks(self, other: Held) -> bool {
+        (other.ctrl && !self.ctrl) || (other.shift && !self.shift) || (other.alt && !self.alt)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Stroke {
     /// Names its pictures.
@@ -33,6 +74,7 @@ pub struct Stroke {
     pub color: rune::Color,
     pub width: f32,
     pub arrow: bool,
+    pub shape: Shape,
     /// Drawn with the pencil, whose lines fade on their own terms.
     pub pencil: bool,
     /// When it was finished, on the app clock. `None` while it is drawn.
@@ -44,7 +86,7 @@ pub struct Stroke {
 impl Stroke {
     pub fn new(start: Point, color: rune::Color, width: f32) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self { id: NEXT.fetch_add(1, Ordering::Relaxed), raw: vec![start], color, width, arrow: false, pencil: false, finished: None, revision: 0 }
+        Self { id: NEXT.fetch_add(1, Ordering::Relaxed), raw: vec![start], color, width, arrow: false, shape: Shape::Free, pencil: false, finished: None, revision: 0 }
     }
 
     pub fn add(&mut self, p: Point) {
@@ -55,9 +97,11 @@ impl Stroke {
         self.revision += 1;
     }
 
-    pub fn set_arrow(&mut self, on: bool) {
-        if self.arrow != on {
-            self.arrow = on;
+    /// Takes on the shape of the keys held.
+    pub fn set_held(&mut self, held: Held) {
+        let (arrow, shape) = (held.ctrl, held.shape());
+        if (self.arrow, self.shape) != (arrow, shape) {
+            (self.arrow, self.shape) = (arrow, shape);
             self.revision += 1;
         }
     }
@@ -106,9 +150,28 @@ impl Stroke {
         out
     }
 
-    /// The line as curves through the smoothed points (Catmull-Rom). Empty for a single point.
+    /// The line as curves: through the smoothed points (Catmull-Rom), or along the sides of its
+    /// shape. Empty for a single point.
     pub fn curve(&self) -> Vec<Cubic> {
-        curve_through(&self.smoothed())
+        match self.shape {
+            Shape::Free => curve_through(&self.smoothed()),
+            _ => self.corners().windows(2).flat_map(|side| straight(side[0], side[1])).collect(),
+        }
+    }
+
+    /// The corners of a straight shape, from its start on. A box ends where it starts.
+    fn corners(&self) -> Vec<Point> {
+        let (a, b) = (self.raw[0], self.end());
+        let (w, h) = (b[0] - a[0], b[1] - a[1]);
+        let sides = |w: f32, h: f32| vec![a, [a[0] + w, a[1]], [a[0] + w, a[1] + h], [a[0], a[1] + h], a];
+        match self.shape {
+            Shape::Free | Shape::Line => vec![a, snapped(a, b)],
+            Shape::Rectangle => sides(w, h),
+            Shape::Square => {
+                let side = w.abs().max(h.abs());
+                sides(side.copysign(w), side.copysign(h))
+            }
+        }
     }
 
     /// Where the line ends.
@@ -116,12 +179,15 @@ impl Stroke {
         self.raw[self.raw.len() - 1]
     }
 
-    /// The two strokes of the arrowhead, from the end back, when the line has one.
+    /// The two strokes of the arrowhead, from the end back, when the line has one. A box never
+    /// does.
     pub fn head(&self) -> Vec<[Point; 2]> {
-        if !self.arrow {
-            return vec![];
-        }
-        head(&self.smoothed(), (self.width * 3.2).max(14.0))
+        let line = match self.shape {
+            Shape::Free if self.arrow => self.smoothed(),
+            Shape::Line if self.arrow => self.corners(),
+            _ => return vec![],
+        };
+        head(&line, (self.width * 3.2).max(14.0))
     }
 
     /// When it starts to fade: `fade` seconds after it was finished. Kept drawings (`fade` 0)
@@ -144,6 +210,26 @@ impl Stroke {
 
 pub fn distance(a: Point, b: Point) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// The end of a straight line from `a` to `b`: level, upright or at 45° when it is close to it.
+fn snapped(a: Point, b: Point) -> Point {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let step = std::f32::consts::FRAC_PI_4;
+    let angle = dy.atan2(dx);
+    let nearest = (angle / step).round() * step;
+    if (angle - nearest).abs() > SNAP {
+        return b;
+    }
+    let length = dx * nearest.cos() + dy * nearest.sin();
+    [a[0] + nearest.cos() * length, a[1] + nearest.sin() * length]
+}
+
+/// A straight line in pieces, or nothing when it has no length.
+fn straight(a: Point, b: Point) -> Vec<Cubic> {
+    let pieces = (distance(a, b) / PIECE).ceil();
+    let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    (0..pieces as usize).map(|i| [0.0, 1.0, 2.0, 3.0].map(|third| at((i as f32 + third / 3.0) / pieces))).collect()
 }
 
 /// Catmull-Rom curves through `p`, as cubic Béziers.
@@ -235,6 +321,68 @@ mod tests {
         for side in head {
             assert!(side[1][0] < side[0][0], "both strokes go back left");
         }
+    }
+
+    const SHIFT: Held = Held { shift: true, ctrl: false, alt: false };
+    const ALT: Held = Held { alt: true, ctrl: false, shift: false };
+
+    fn held(points: &[Point], held: Held) -> Stroke {
+        let mut s = stroke(points);
+        s.set_held(held);
+        s
+    }
+
+    /// Around the curves of a stroke: left, top, right, bottom.
+    fn around(s: &Stroke) -> [f32; 4] {
+        s.curve().iter().flatten().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |r, p| {
+            [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]
+        })
+    }
+
+    fn close(a: &[f32], b: &[f32]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01)
+    }
+
+    #[test]
+    fn shift_draws_a_straight_line() {
+        let wobbly = [[0.0, 0.0], [90.0, 70.0], [200.0, 100.0]];
+        let s = held(&wobbly, SHIFT);
+        let curve = s.curve();
+        assert!(close(&curve[0][0], &[0.0, 0.0]) && close(&curve[curve.len() - 1][3], &[200.0, 100.0]));
+        for p in curve.iter().flatten() {
+            assert!((p[0] / 2.0 - p[1]).abs() < 0.01, "{p:?} is off the line");
+        }
+        assert!(s.head().is_empty());
+
+        let arrow = held(&wobbly, Held { ctrl: true, ..SHIFT }).head();
+        assert_eq!(arrow.len(), 2, "with Ctrl it is a straight arrow");
+        assert!(close(&arrow[0][0], &[200.0, 100.0]), "its head is at the end");
+
+        let mut free = held(&wobbly, SHIFT);
+        free.set_held(Held::default());
+        assert_eq!(free.curve(), stroke(&wobbly).curve(), "let go of Shift, and the line is as it was drawn");
+    }
+
+    #[test]
+    fn a_straight_line_snaps_when_it_is_close() {
+        let end = |b: Point| held(&[[0.0, 0.0], b], SHIFT).curve().last().unwrap()[3];
+        assert!(close(&end([200.0, 9.0]), &[200.0, 0.0]), "level");
+        assert!(close(&end([-9.0, -200.0]), &[0.0, -200.0]), "upright");
+        assert!(close(&end([100.0, 110.0]), &[105.0, 105.0]), "at 45°");
+        assert!(close(&end([200.0, 60.0]), &[200.0, 60.0]), "in between it stays as it is");
+    }
+
+    #[test]
+    fn alt_draws_a_box() {
+        let s = held(&[[100.0, 100.0], [130.0, 60.0], [40.0, 70.0]], ALT);
+        assert!(close(&around(&s), &[40.0, 70.0, 100.0, 100.0]), "from corner to corner, any way it is drawn");
+        let curve = s.curve();
+        assert_eq!(curve[0][0], curve[curve.len() - 1][3], "it closes");
+        assert!(held(&[[0.0, 0.0], [50.0, 50.0]], Held { ctrl: true, ..ALT }).head().is_empty(), "a box has no arrowhead");
+
+        let square = held(&[[100.0, 100.0], [40.0, 70.0]], Held { shift: true, ..ALT });
+        assert!(close(&around(&square), &[40.0, 40.0, 100.0, 100.0]), "with Shift all sides are the same");
+        assert!(held(&[[5.0, 5.0], [50.0, 5.0], [5.0, 5.0]], ALT).curve().is_empty(), "back at the start it is a dot");
     }
 
     #[test]

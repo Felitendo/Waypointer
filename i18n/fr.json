@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Double appui sur Maj pour cliquer à travers",
  "Double-tap ⇧": "Double appui ⇧",
  "Drag": "Glisser",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Fais glisser pour dessiner. Maintiens Ctrl en dessinant pour finir la ligne par une flèche.",
  "Drawing": "Dessin",
  "Drawings fade after": "Les dessins s'effacent après",
  "Esc": "Échap",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "D'où il sort, pour les mains.",
  "Left": "Gauche",
  "Middle": "Milieu",
- "Right": "Droite"
+ "Right": "Droite",
+ "Hold while drawing": "À maintenir en dessinant",
+ "Straight line": "Ligne droite",
+ "Arrow": "Flèche",
+ "Straight arrow": "Flèche droite",
+ "Rectangle": "Rectangle",
+ "Square": "Carré",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} est aussi ta touche pour cliquer pour de vrai : commence à dessiner, puis maintiens-la."
 }

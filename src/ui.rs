@@ -980,7 +980,33 @@ fn drawing(p: Paint, s: &Ui, st: &settings::Settings) -> El {
                 segmented(p, "pencil-width", &widths, WIDTHS.iter().position(|w| (w.0 - st.pencil_width).abs() < 0.01).unwrap_or(1), 300.0, true,
                     |s, i| s.hub.change(|st| st.pencil_width = WIDTHS[i].0))),
         ]))
-        .child(text(tr("Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.")).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3).wrap())
+        .child(held_keys(p, s, st))
+}
+
+/// The keys that shape a line while it is drawn.
+fn held_keys(p: Paint, s: &Ui, st: &settings::Settings) -> El {
+    let (ctrl, shift, alt) = (tr("Ctrl"), tr("Shift"), tr("Alt"));
+    let can_hold = s.hub.can_hold.load(std::sync::atomic::Ordering::Relaxed);
+    let keys = |key, label, held: String| {
+        setting(p, key, label, None, text(held).font(rune::tok::TextStyle::new(12.5, 600.0)).color(p.t.text_secondary))
+            .opacity(if can_hold { 1.0 } else { 0.5 })
+    };
+    let note = match st.interact_key {
+        _ if !can_hold => tr("Your desktop doesn't tell apps when Alt or Shift is held, so these need KDE Plasma.").to_string(),
+        InteractKey::Off => String::new(),
+        key => trf("{} is also your key for clicking for real, so start drawing first, then hold it.", &[if key == InteractKey::Alt { &alt } else { &ctrl }]),
+    };
+    let mut c = card(p, "held-keys", Some(tr("Hold while drawing")), [
+        keys("held-line", tr("Straight line"), shift.to_string()),
+        keys("held-arrow", tr("Arrow"), ctrl.to_string()),
+        keys("held-straight-arrow", tr("Straight arrow"), format!("{ctrl}+{shift}")),
+        keys("held-box", tr("Rectangle"), alt.to_string()),
+        keys("held-square", tr("Square"), format!("{alt}+{shift}")),
+    ]);
+    if !note.is_empty() {
+        c = c.child(text(note).font(type_::LABEL).color(p.t.text_secondary).ml(space::S3).wrap());
+    }
+    c
 }
 
 // --- Sound ----------------------------------------------------------------------------------

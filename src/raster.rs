@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rune::{Color, Pixels};
 use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, Transform};
 
-use crate::ink::{self, Cubic, Point, Stroke};
+use crate::ink::{self, Cubic, Point, Shape, Stroke};
 
 /// A tile's side in device pixels. Tiles keep their size, so Rune keeps their place in its
 /// atlas.
@@ -32,8 +32,10 @@ pub struct StrokeTiles {
     pub tiles: BTreeMap<(i32, i32), Pixels>,
     revision: Option<u64>,
     scale: f32,
-    /// How many curves the line had when last drawn.
+    /// The line's shape when last drawn, how many curves it had and around all of it.
+    shape: Shape,
     curves: usize,
+    area: Rect,
     /// Around the part that could still change then.
     tail: Option<Rect>,
 }
@@ -47,9 +49,13 @@ impl StrokeTiles {
         let curve = stroke.curve();
         let head = stroke.head();
         let end = stroke.end();
+        let area = bounds(&curve, &head, end);
         let dirty = if self.revision.is_none() || self.scale != scale {
             self.tiles.clear();
-            bounds(&curve, &head, end)
+            area
+        } else if stroke.shape != Shape::Free || self.shape != Shape::Free {
+            // A straight shape moves as a whole.
+            union(self.area, area)
         } else {
             let from = self.curves.saturating_sub(ink::UNSTABLE).min(curve.len());
             let new = bounds(&curve[from..], &head, end);
@@ -57,6 +63,8 @@ impl StrokeTiles {
         };
         self.tail = Some(bounds(&curve[curve.len().saturating_sub(ink::UNSTABLE)..], &head, end));
         self.curves = curve.len();
+        self.shape = stroke.shape;
+        self.area = area;
         self.revision = Some(stroke.revision);
         self.scale = scale;
 
@@ -275,6 +283,30 @@ mod tests {
         tiles.update(&s, 1.0);
         assert_eq!(format!("{:?}", tiles.tiles[&(0, 0)]), generation, "the start's tile stays as it was");
         assert!(tiles.tiles.contains_key(&(2, 0)), "the new end got its tile");
+    }
+
+    #[test]
+    fn a_box_leaves_nothing_behind_when_it_changes() {
+        use crate::ink::Held;
+        let mut s = line(&[[20.0, 20.0], [400.0, 300.0], [900.0, 900.0]]);
+        let mut tiles = StrokeTiles::default();
+        tiles.update(&s, 1.0);
+        let keys = |tiles: &StrokeTiles| tiles.tiles.keys().copied().collect::<Vec<_>>();
+        let free = keys(&tiles);
+
+        s.set_held(Held { alt: true, ..Held::default() });
+        tiles.update(&s, 1.0);
+        assert!(tiles.tiles.contains_key(&(3, 0)) && tiles.tiles.contains_key(&(0, 3)), "its corners");
+        assert!(!tiles.tiles.contains_key(&(1, 1)), "the line it was is gone, and it is empty inside");
+        s.add([200.0, 200.0]);
+        tiles.update(&s, 1.0);
+        assert_eq!(keys(&tiles), vec![(0, 0)], "smaller, it takes its old sides along");
+
+        s.add([900.0, 900.0]);
+        s.set_held(Held::default());
+        tiles.update(&s, 1.0);
+        assert!(free.iter().all(|at| tiles.tiles.contains_key(at)), "the line as drawn is back");
+        assert!(!tiles.tiles.contains_key(&(3, 0)));
     }
 
     #[test]

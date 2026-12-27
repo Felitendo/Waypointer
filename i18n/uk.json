@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Двічі натисни Shift, щоб клацати наскрізь",
  "Double-tap ⇧": "Двічі ⇧",
  "Drag": "Тягни",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Тягни, щоб малювати. Утримуй Ctrl під час малювання, щоб закінчити лінію стрілкою.",
  "Drawing": "Малювання",
  "Drawings fade after": "Малюнки зникають через",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Звідки вона з'являється в рук.",
  "Left": "Ліворуч",
  "Middle": "Посередині",
- "Right": "Праворуч"
+ "Right": "Праворуч",
+ "Hold while drawing": "Утримуй під час малювання",
+ "Straight line": "Пряма лінія",
+ "Arrow": "Стрілка",
+ "Straight arrow": "Пряма стрілка",
+ "Rectangle": "Прямокутник",
+ "Square": "Квадрат",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} також служить для справжнього клацання, тож спершу почни малювати, а потім утримуй."
 }

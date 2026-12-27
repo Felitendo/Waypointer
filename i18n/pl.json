@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Stuknij dwa razy Shift, aby klikać na wskroś",
  "Double-tap ⇧": "Stuknij dwa razy ⇧",
  "Drag": "Przeciągnij",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Przeciągnij, aby rysować. Przytrzymaj Ctrl podczas rysowania, aby zakończyć linię strzałką.",
  "Drawing": "Rysowanie",
  "Drawings fade after": "Rysunki znikają po",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Skąd się wysuwa, przy dłoniach.",
  "Left": "Lewo",
  "Middle": "Środek",
- "Right": "Prawo"
+ "Right": "Prawo",
+ "Hold while drawing": "Przytrzymaj podczas rysowania",
+ "Straight line": "Linia prosta",
+ "Arrow": "Strzałka",
+ "Straight arrow": "Prosta strzałka",
+ "Rectangle": "Prostokąt",
+ "Square": "Kwadrat",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} to także klawisz prawdziwego kliknięcia, więc najpierw zacznij rysować, a potem go przytrzymaj."
 }

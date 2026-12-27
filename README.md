@@ -100,11 +100,16 @@ from then on (switch that off in the settings).
 | Click | Tap (nothing underneath gets clicked) |
 | Hold and drag | Draw on the screen |
 | Hold **Ctrl** while drawing | End the line in an arrowhead |
+| Hold **Shift** while drawing | Straight line (add **Ctrl** for a straight arrow) |
+| Hold **Alt** while drawing | Rectangle (add **Shift** for a square) |
 | Hold **Alt** | Click for real: the hand steps aside |
 | Double-tap **Shift** | Clicks go through to the apps and the hand fades, until you double-tap again |
 | **Ctrl+Alt+X** | Clear the drawing |
 | **Ctrl+Alt+Z**, **Ctrl+Alt+Y** | Undo the last line, or bring it back |
 | **Esc** | Clear everything and turn the pointer off |
+
+**Alt** does two things: hold it before you press the mouse button and you click for real, hold
+it after that and you draw a rectangle.
 
 The pointer at first is a pencil, about as small as your mouse cursor. What you write with it
 stays until you clear it, and a click leaves a dot, as on an i. Lines from a hand or the laser
@@ -139,7 +144,8 @@ pointer size, the ink, the tap sound and its volume. On the **Pointers** page yo
 into the toolbar, out of it, or into a new order. Click one to pick the colour it draws in, or
 to duplicate it and have it in more than one colour. On the **Drawing** page you pick the ink,
 how long drawings stay (with the pencil and with the others), how thick the pencil writes, and
-whether a ring spreads where you click with a hand or the laser pointer.
+whether a ring spreads where you click with a hand or the laser pointer. It also lists the keys
+to hold for straight lines, arrows and rectangles.
 
 On the **General** page you set the shortcuts, which key clicks for real, and the language.
 
@@ -172,7 +178,7 @@ hands, the pencil or the laser pointer.
 |---|:---:|:---:|:---:|
 | Hand, laser, drawing, toolbar | ✓ | ✓ | not yet |
 | Global shortcuts and Esc | ✓ | bind `waypointer toggle` yourself | |
-| Hold Alt, double-tap Shift | ✓ | | |
+| Hold Alt, double-tap Shift, hold keys while drawing | ✓ | | |
 | Panels stay usable | ✓ | | |
 
 The extras on KDE come from KWin: KGlobalAccel for the shortcuts, its keystate protocol for

@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "双击 Shift 让点击穿透",
  "Double-tap ⇧": "双击 ⇧",
  "Drag": "拖动",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "拖动即可绘图。绘图时按住 Ctrl，线条末端会变成箭头。",
  "Drawing": "绘图",
  "Drawings fade after": "绘图消失时间",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "手的小棍从哪里伸出来。",
  "Left": "左",
  "Middle": "中",
- "Right": "右"
+ "Right": "右",
+ "Hold while drawing": "绘图时按住",
+ "Straight line": "直线",
+ "Arrow": "箭头",
+ "Straight arrow": "直箭头",
+ "Rectangle": "矩形",
+ "Square": "正方形",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} 也是真正点击的按键，所以请先开始绘图，再按住它。"
 }

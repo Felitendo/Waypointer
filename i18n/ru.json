@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Дважды нажми Shift, чтобы кликать насквозь",
  "Double-tap ⇧": "Дважды ⇧",
  "Drag": "Тяни",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Тяни, чтобы рисовать. Удерживай Ctrl при рисовании, чтобы закончить линию стрелкой.",
  "Drawing": "Рисование",
  "Drawings fade after": "Рисунки исчезают через",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Откуда она появляется у рук.",
  "Left": "Слева",
  "Middle": "Посередине",
- "Right": "Справа"
+ "Right": "Справа",
+ "Hold while drawing": "Удерживай при рисовании",
+ "Straight line": "Прямая линия",
+ "Arrow": "Стрелка",
+ "Straight arrow": "Прямая стрелка",
+ "Rectangle": "Прямоугольник",
+ "Square": "Квадрат",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} также служит для настоящего клика, поэтому сначала начни рисовать, а потом удерживай."
 }

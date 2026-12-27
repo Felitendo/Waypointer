@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Shift를 두 번 눌러 클릭 통과",
  "Double-tap ⇧": "⇧ 두 번",
  "Drag": "드래그",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "드래그해서 그립니다. 그리는 동안 Ctrl을 누르면 선 끝이 화살표가 됩니다.",
  "Drawing": "그리기",
  "Drawings fade after": "그림이 사라지는 시간",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "손의 막대기가 어디에서 올라오는지 정합니다.",
  "Left": "왼쪽",
  "Middle": "가운데",
- "Right": "오른쪽"
+ "Right": "오른쪽",
+ "Hold while drawing": "그리는 동안 누르기",
+ "Straight line": "직선",
+ "Arrow": "화살표",
+ "Straight arrow": "곧은 화살표",
+ "Rectangle": "직사각형",
+ "Square": "정사각형",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{}은(는) 진짜 클릭 키이기도 하니, 먼저 그리기 시작한 다음 누르세요."
 }

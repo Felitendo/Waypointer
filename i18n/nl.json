@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Tik twee keer op Shift om door te klikken",
  "Double-tap ⇧": "Tik twee keer ⇧",
  "Drag": "Slepen",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Sleep om te tekenen. Houd Ctrl vast tijdens het tekenen om de lijn met een pijlpunt te eindigen.",
  "Drawing": "Tekenen",
  "Drawings fade after": "Tekeningen vervagen na",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Waar het vandaan komt, bij de handen.",
  "Left": "Links",
  "Middle": "Midden",
- "Right": "Rechts"
+ "Right": "Rechts",
+ "Hold while drawing": "Vasthouden tijdens het tekenen",
+ "Straight line": "Rechte lijn",
+ "Arrow": "Pijl",
+ "Straight arrow": "Rechte pijl",
+ "Rectangle": "Rechthoek",
+ "Square": "Vierkant",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} is ook je toets om echt te klikken, dus begin eerst met tekenen en houd hem dan vast."
 }

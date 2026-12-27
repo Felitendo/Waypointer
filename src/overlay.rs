@@ -15,7 +15,7 @@ use crate::arm::{self, Motion, Pose};
 use crate::art::Art;
 use crate::hands;
 use crate::hub::Hub;
-use crate::ink::{self, Stroke};
+use crate::ink::{self, Held, Stroke};
 use crate::raster::{self, KeptTiles, StrokeTiles};
 use crate::settings::{Settings, Stick};
 
@@ -25,6 +25,9 @@ const TRAY_GRACE: f64 = 0.35;
 /// Between the toolbar and an open tray. It belongs to the tray, so the real cursor stays on
 /// the way up.
 const TRAY_GAP: f32 = 10.0;
+/// Keys that go up this long before the button, in seconds, still shape the line: both are let
+/// go together.
+const TOGETHER: f64 = 0.12;
 /// Around the toolbar's buttons.
 const BAR_PADDING: f32 = 8.0;
 /// How much of the pointer shows while clicks go through: the real cursor is what counts then.
@@ -62,7 +65,9 @@ pub struct Screen {
     pub undone: Vec<Stroke>,
     drag_start: Option<[f32; 2]>,
     drawing: bool,
-    arrow: bool,
+    held: Held,
+    /// The keys held before some went up, and when that was.
+    let_go: Option<(Held, f64)>,
     tray: Option<Tray>,
     tray_close_at: Option<f64>,
     /// On the toolbar or a tray: the hand steps aside, the real cursor shows.
@@ -95,7 +100,8 @@ impl Screen {
             undone: Vec::new(),
             drag_start: None,
             drawing: false,
-            arrow: false,
+            held: Held::default(),
+            let_go: None,
             tray: None,
             tray_close_at: None,
             over_bar: false,
@@ -171,12 +177,18 @@ impl Screen {
         self.hint_until = now + seconds;
     }
 
-    pub fn set_arrow(&mut self, on: bool) {
-        self.arrow = on;
+    /// Other keys are held: the line being drawn takes on their shape.
+    pub fn set_held(&mut self, held: Held, now: f64) {
+        if !held.lacks(self.held) {
+            self.let_go = None;
+        } else if self.let_go.is_none_or(|(_, at)| now - at > TOGETHER) {
+            self.let_go = Some((self.held, now));
+        }
+        self.held = held;
         if let Some(stroke) = self.strokes.last_mut()
             && stroke.finished.is_none()
         {
-            stroke.set_arrow(on);
+            stroke.set_held(held);
         }
     }
 
@@ -261,8 +273,11 @@ impl Screen {
         let at = [d.x + ox, d.y + oy];
         match d.phase {
             Phase::Down => {
+                // From here on, not only once a line begins: a key held now shapes it.
+                self.hub.set_drawing(true);
                 self.tap(at, tx);
                 self.drag_start = Some(at);
+                self.let_go = None;
             }
             Phase::Up => {
                 self.moved(at, tx);
@@ -278,11 +293,16 @@ impl Screen {
                 if self.drawing {
                     self.drawing = false;
                     if let Some(stroke) = self.strokes.last_mut() {
+                        if let Some((held, at)) = self.let_go
+                            && tx.clock() - at <= TOGETHER
+                        {
+                            stroke.set_held(held);
+                        }
                         stroke.finished = Some(tx.clock());
                         self.hub.line_done(self.index, stroke.id);
                     }
-                    self.hub.set_drawing(false);
                 }
+                self.hub.set_drawing(false);
             }
             _ => {
                 self.moved(at, tx);
@@ -293,9 +313,9 @@ impl Screen {
                     }
                     self.begin(start);
                 }
-                let arrow = self.arrow;
+                let held = self.held;
                 if let Some(stroke) = self.strokes.last_mut() {
-                    stroke.set_arrow(arrow);
+                    stroke.set_held(held);
                     stroke.add(at);
                 }
             }
@@ -305,7 +325,6 @@ impl Screen {
     /// A line starts, in the colour of the pointer in use.
     fn begin(&mut self, start: [f32; 2]) {
         self.drawing = true;
-        self.hub.set_drawing(true);
         let pencil = self.hub.kind() == hands::PENCIL;
         let thick = if pencil { self.hub.with_settings(|s| s.pencil_width) } else { 1.0 };
         let width = (self.size[1] * 0.0055).max(3.0) * thick;
@@ -810,35 +829,38 @@ fn mouse(points: impl Iterator<Item = [f32; 2]>) -> Vec<[f32; 2]> {
     points.map(|p| [p[0].round(), p[1].round()]).collect()
 }
 
-fn preview_stroke(s: &mut Screen, points: Vec<[f32; 2]>, color: u32, arrow: bool) {
+fn preview_stroke(s: &mut Screen, points: Vec<[f32; 2]>, color: u32, held: Held) {
     let mut stroke = Stroke::new(points[0], hands::rgb(color), 6.0);
     for p in &points[1..] {
         stroke.add(*p);
     }
-    stroke.set_arrow(arrow);
+    stroke.set_held(held);
     stroke.finished = Some(0.0);
     s.strokes.push(stroke);
 }
 
 fn preview_ink(s: &mut Screen) {
-    // Loops, a ring around something, an arrow and a slow diagonal.
+    // Loops, a ring around something, an arrow, a slow diagonal, a straight arrow and a box.
+    let (free, arrow_key) = (Held::default(), Held { ctrl: true, ..Held::default() });
     let loops = mouse((0..520).map(|i| {
         let a = i as f32 * 0.03;
         [90.0 + a * 22.0 + 34.0 * a.cos(), 130.0 + 30.0 * a.sin()]
     }));
-    preview_stroke(s, loops, hands::RED, false);
+    preview_stroke(s, loops, hands::RED, free);
     let ring = mouse((0..400).map(|i| {
         let a = 0.4 + i as f32 * 0.0155;
         [660.0 + 150.0 * a.cos(), 330.0 + 85.0 * a.sin()]
     }));
-    preview_stroke(s, ring, 0x0A84FF, false);
+    preview_stroke(s, ring, 0x0A84FF, free);
     let arrow = mouse((0..300).map(|i| {
         let t = i as f32 / 299.0;
         [110.0 + 380.0 * t, 470.0 - 160.0 * t - 70.0 * (t * std::f32::consts::PI).sin()]
     }));
-    preview_stroke(s, arrow, 0x30C25A, true);
+    preview_stroke(s, arrow, 0x30C25A, arrow_key);
     let stairs = mouse((0..180).map(|i| [560.0 + i as f32 * 1.3, 470.0 + i as f32 * 0.35]));
-    preview_stroke(s, stairs, 0xFFCC00, false);
+    preview_stroke(s, stairs, 0xFFCC00, free);
+    preview_stroke(s, vec![[60.0, 240.0], [380.0, 215.0]], hands::PURPLE, Held { shift: true, ..arrow_key });
+    preview_stroke(s, vec![[520.0, 60.0], [840.0, 190.0]], 0xFF8A00, Held { alt: true, ..free });
 }
 
 /// The toolbar with the colours open, as the pointer on the ink button opens them.
@@ -1075,6 +1097,58 @@ mod tests {
                     rt.update(|s, _| s.strokes.clear());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn keys_held_while_drawing_shape_the_line() {
+        use crate::hub::Modifier;
+        use crate::ink::Shape;
+        let (hub, mut rt) = overlay(Settings { hint_shown: true, ..Default::default() });
+        hub.activate();
+        sync(&mut rt);
+        // What the hub's overlay handles do in the app.
+        let key = |rt: &mut Runtime<Screen>, key, down| {
+            hub.modifier(key, down);
+            let held = hub.mode().held;
+            rt.update(|s, tx| s.set_held(held, tx.clock()));
+            frames(rt, 2);
+        };
+        let shape = |rt: &mut Runtime<Screen>| {
+            let mut last = None;
+            rt.update(|s, _| last = s.strokes.last().map(|st| (st.shape, st.arrow)));
+            last
+        };
+        // Alt goes down before the line begins, when it would let clicks through otherwise.
+        rt.pointer_down(300.0, 300.0);
+        key(&mut rt, Modifier::Alt, true);
+        rt.pointer_move(500.0, 380.0);
+        frames(&mut rt, 2);
+        assert_eq!(shape(&mut rt), Some((Shape::Rectangle, false)));
+        key(&mut rt, Modifier::Shift, true);
+        assert_eq!(shape(&mut rt), Some((Shape::Square, false)), "it changes with the keys");
+        key(&mut rt, Modifier::Alt, false);
+        key(&mut rt, Modifier::Ctrl, true);
+        assert_eq!(shape(&mut rt), Some((Shape::Line, true)));
+        rt.pointer_up(500.0, 380.0);
+        frames(&mut rt, 2);
+        key(&mut rt, Modifier::Shift, false);
+        key(&mut rt, Modifier::Ctrl, false);
+        assert_eq!(shape(&mut rt), Some((Shape::Line, true)), "finished, it stays as it is");
+        drag(&mut rt);
+        assert_eq!(shape(&mut rt), Some((Shape::Free, false)));
+
+        for (wait, want) in [(1, Shape::Square), (20, Shape::Free)] {
+            rt.pointer_down(300.0, 300.0);
+            rt.pointer_move(500.0, 380.0);
+            key(&mut rt, Modifier::Alt, true);
+            key(&mut rt, Modifier::Shift, true);
+            key(&mut rt, Modifier::Shift, false);
+            key(&mut rt, Modifier::Alt, false);
+            frames(&mut rt, wait);
+            rt.pointer_up(500.0, 380.0);
+            frames(&mut rt, 2);
+            assert_eq!(shape(&mut rt), Some((want, false)), "{wait} frames after the keys went up");
         }
     }
 

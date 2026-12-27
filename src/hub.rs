@@ -11,6 +11,7 @@ use rune::{AppHandle, OverlayHandle, OverlayInput};
 use crate::art::Cache;
 use crate::hands::{self, Custom};
 use crate::i18n::{tr, trf};
+use crate::ink::Held;
 use crate::overlay::Screen;
 use crate::settings::{InteractKey, Settings};
 use crate::sound::Sound;
@@ -39,8 +40,9 @@ pub struct Mode {
     /// stays, and the toolbar still takes its own.
     pub click_through: bool,
     pub interact_held: bool,
+    /// The button is down on the screen, for a tap or a line.
     pub drawing: bool,
-    pub ctrl: bool,
+    pub held: Held,
     /// Clicks go to the apps right now.
     pub pass: bool,
     /// They pass but the toolbar still takes its own: not while Alt is held.
@@ -379,7 +381,7 @@ impl Hub {
     pub fn activate(&self) {
         let before = self.change_mode(|m| {
             if !m.active {
-                *m = Mode { active: true, ctrl: m.ctrl, ..Mode::default() };
+                *m = Mode { active: true, held: m.held, ..Mode::default() };
             }
         });
         if before.active {
@@ -403,7 +405,7 @@ impl Hub {
     pub fn deactivate(&self, reason: &str) {
         let before = self.change_mode(|m| {
             if m.active {
-                *m = Mode { ctrl: m.ctrl, ..Mode::default() };
+                *m = Mode { held: m.held, ..Mode::default() };
             }
         });
         if !before.active {
@@ -515,7 +517,12 @@ impl Hub {
     // --- where clicks go ----------------------------------------------------------------
 
     pub fn set_drawing(&self, on: bool) {
-        self.change_mode(|m| m.drawing = on);
+        self.change_mode(|m| {
+            m.drawing = on;
+            // The click came here, so a key that is held already shapes the line too. It can be
+            // a moment ahead: the keys come from a thread of their own.
+            m.interact_held &= !on;
+        });
     }
 
     /// Changes the mode and tells the overlays and KWin what is new. Returns the mode before.
@@ -592,10 +599,19 @@ impl Hub {
     /// Alt, Ctrl, Shift or Meta went down or up anywhere.
     pub fn modifier(&self, key: Modifier, pressed: bool) {
         let s = self.settings();
-        if key == Modifier::Ctrl {
-            self.mode.lock().unwrap().ctrl = pressed;
+        let (held, drawing) = {
+            let mut m = self.mode.lock().unwrap();
+            match key {
+                Modifier::Ctrl => m.held.ctrl = pressed,
+                Modifier::Shift => m.held.shift = pressed,
+                Modifier::Alt => m.held.alt = pressed,
+                Modifier::Meta => {}
+            }
+            (m.held, m.drawing)
+        };
+        if key != Modifier::Meta {
             for o in self.overlays.lock().unwrap().iter() {
-                o.handle.update(move |s: &mut Screen, _| s.set_arrow(pressed));
+                o.handle.update(move |s: &mut Screen, tx| s.set_held(held, tx.clock()));
             }
         }
         let interact = match s.interact_key {
@@ -604,7 +620,8 @@ impl Hub {
             InteractKey::Off => None,
         };
         if Some(key) == interact {
-            self.change_mode(|m| m.interact_held = pressed);
+            // Pressed while drawing, it shapes the line, and the next ones until it goes up.
+            self.change_mode(|m| m.interact_held = pressed && !m.drawing);
         }
 
         // A clean double tap on Shift: two short presses, nothing else in between.
@@ -616,7 +633,7 @@ impl Hub {
             }
             return;
         }
-        if !self.active() || !s.double_shift {
+        if !self.active() || !s.double_shift || drawing {
             *taps = ShiftTaps::default();
             return;
         }
@@ -800,6 +817,32 @@ mod tests {
         hub.modifier(Modifier::Alt, false);
         hub.set_click_through(false);
         assert!(!hub.mode().pass);
+    }
+
+    #[test]
+    fn keys_pressed_while_drawing_only_shape_the_line() {
+        crate::settings::test_config();
+        let hub = Hub::new(Settings { hint_shown: true, ..Settings::default() });
+        hub.activate();
+        hub.set_drawing(true);
+        hub.modifier(Modifier::Alt, true);
+        assert_eq!(hub.mode().held, Held { alt: true, ..Held::default() });
+        assert!(!hub.mode().pass, "Alt draws a box");
+        hub.set_drawing(false);
+        assert!(!hub.mode().pass, "and the next one too, while it stays down");
+        hub.modifier(Modifier::Alt, false);
+        hub.modifier(Modifier::Alt, true);
+        assert!(hub.mode().pass, "pressed again, it clicks for real");
+        hub.set_drawing(true);
+        hub.set_drawing(false);
+        assert!(!hub.mode().pass, "unless a line begins at the same moment");
+        hub.modifier(Modifier::Alt, false);
+
+        hub.set_drawing(true);
+        tap_shift(&hub);
+        tap_shift(&hub);
+        assert!(!hub.mode().click_through, "Shift twice while drawing is no double tap");
+        hub.set_drawing(false);
     }
 
     /// Ctrl+Alt+H, the default shortcut: Alt, the key that lets clicks through, is held in it.

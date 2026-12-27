@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "İçinden tıklamak için Shift'e iki kez dokun",
  "Double-tap ⇧": "⇧ iki kez dokun",
  "Drag": "Sürükle",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Çizmek için sürükle. Çizgiyi okla bitirmek için çizerken Ctrl'yi basılı tut.",
  "Drawing": "Çizim",
  "Drawings fade after": "Çizimler şu süre sonra kaybolur",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Ellerde nereden çıktığı.",
  "Left": "Sol",
  "Middle": "Orta",
- "Right": "Sağ"
+ "Right": "Sağ",
+ "Hold while drawing": "Çizerken basılı tut",
+ "Straight line": "Düz çizgi",
+ "Arrow": "Ok",
+ "Straight arrow": "Düz ok",
+ "Rectangle": "Dikdörtgen",
+ "Square": "Kare",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "{} aynı zamanda gerçek tıklama tuşun, bu yüzden önce çizmeye başla, sonra basılı tut."
 }

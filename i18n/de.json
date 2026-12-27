@@ -50,7 +50,6 @@
  "Double-tap Shift to click through": "Zweimal Umschalt tippen zum Durchklicken",
  "Double-tap ⇧": "⇧ zweimal tippen",
  "Drag": "Ziehen",
- "Drag to draw. Hold Ctrl while drawing to end the line in an arrowhead.": "Ziehen zum Zeichnen. Halte beim Zeichnen Strg gedrückt, damit die Linie in einer Pfeilspitze endet.",
  "Drawing": "Zeichnen",
  "Drawings fade after": "Zeichnungen verblassen nach",
  "Esc": "Esc",
@@ -219,5 +218,12 @@
  "Where it comes up from, for the hands.": "Von wo er bei den Händen hochkommt.",
  "Left": "Links",
  "Middle": "Mitte",
- "Right": "Rechts"
+ "Right": "Rechts",
+ "Hold while drawing": "Beim Zeichnen halten",
+ "Straight line": "Gerade Linie",
+ "Arrow": "Pfeil",
+ "Straight arrow": "Gerader Pfeil",
+ "Rectangle": "Rechteck",
+ "Square": "Quadrat",
+ "{} is also your key for clicking for real, so start drawing first, then hold it.": "Mit {} klickst du auch echt. Fang also erst an zu zeichnen und halte die Taste dann."
 }
