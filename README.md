@@ -45,7 +45,7 @@ Or `waypointer-bin`, already built, if you don't want to wait for it to compile.
 
 ```bash
 sudo curl -fsSL -o /etc/yum.repos.d/waypointer.repo \
-  https://felitendo.github.io/waypointer/waypointer.repo
+  https://felitendo.github.io/Waypointer/waypointer.repo
 sudo dnf install waypointer
 ```
 
@@ -57,9 +57,9 @@ sudo dnf install waypointer
 ```bash
 codename="$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)"
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://felitendo.github.io/waypointer/KEY.gpg \
+curl -fsSL https://felitendo.github.io/Waypointer/KEY.gpg \
   | sudo gpg --dearmor -o /etc/apt/keyrings/waypointer.gpg
-echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/waypointer/deb/$codename ./" \
+echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/Waypointer/deb/$codename ./" \
   | sudo tee /etc/apt/sources.list.d/waypointer.list
 sudo apt update && sudo apt install waypointer
 ```
