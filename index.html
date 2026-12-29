@@ -78,25 +78,25 @@
 
 <h2>Debian 13</h2>
 <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://felitendo.github.io/waypointer/KEY.gpg \
+curl -fsSL https://felitendo.github.io/Waypointer/KEY.gpg \
   | sudo gpg --dearmor -o /etc/apt/keyrings/waypointer.gpg
-echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/waypointer/deb/trixie ./" \
+echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/Waypointer/deb/trixie ./" \
   | sudo tee /etc/apt/sources.list.d/waypointer.list
 sudo apt update
 sudo apt install waypointer</code></pre>
 
 <h2>Ubuntu 26.04</h2>
 <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://felitendo.github.io/waypointer/KEY.gpg \
+curl -fsSL https://felitendo.github.io/Waypointer/KEY.gpg \
   | sudo gpg --dearmor -o /etc/apt/keyrings/waypointer.gpg
-echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/waypointer/deb/resolute ./" \
+echo "deb [signed-by=/etc/apt/keyrings/waypointer.gpg] https://felitendo.github.io/Waypointer/deb/resolute ./" \
   | sudo tee /etc/apt/sources.list.d/waypointer.list
 sudo apt update
 sudo apt install waypointer</code></pre>
 
 <h2>Fedora</h2>
 <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/waypointer.repo \
-  https://felitendo.github.io/waypointer/waypointer.repo
+  https://felitendo.github.io/Waypointer/waypointer.repo
 sudo dnf install waypointer</code></pre>
 
 <h2>Arch, CachyOS, EndeavourOS, Manjaro</h2>
@@ -110,7 +110,7 @@ sudo dnf install waypointer</code></pre>
 
 <footer>
   MIT. Packages are signed; the public key is
-  <a href="https://felitendo.github.io/waypointer/KEY.gpg">KEY.gpg</a>.
+  <a href="https://felitendo.github.io/Waypointer/KEY.gpg">KEY.gpg</a>.
 </footer>
 
 </body>
