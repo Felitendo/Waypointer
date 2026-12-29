@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0
+
+_2026-12-29_
+
+Welcome to Waypointer `v0.3.0`! Hold a key while you draw and your lines come out straight, or as
+a box around what matters. You can also switch pointers without going to the toolbar.
+
+### Highlights
+
+- Hold **Shift** while drawing for a straight line, and **Ctrl+Shift** for a straight arrow
+- Hold **Alt** while drawing for a rectangle, and **Alt+Shift** for a square
+- Switch pointers with **Ctrl+Alt+1** to **Ctrl+Alt+8**, in the order of the toolbar. The keys are only taken while the pointer is on, and you can turn them off on the **General** page
+- The **Drawing** page lists all the keys you can hold while drawing
+- The download is about 50 MB smaller, and the hands look the same
+- Fixed: the tap sound comes back after your computer was asleep
+
 ## v0.2.0
 
 _2026-12-23_
