@@ -1,23 +1,23 @@
 Architectures: amd64
 Codename: trixie
 Components: main
-Date: Wed, 23 Dec 2026 10:43:31 +0000
+Date: Tue, 29 Dec 2026 00:21:49 +0000
 Label: waypointer
 Origin: waypointer
 Suite: trixie
 MD5Sum:
- 14828f53d2003c4e43ed6f1f6c9c904b             2532 Packages
- d95fdb49ac2fec7e0e8ff9d837ce1a59              982 Packages.gz
- 4b1d5f443ef80afb022b0fb1b651611a              144 Release
+ 771844a5f1c7b8ffa172c09158d3b773             3803 Packages
+ bcb4316daaadaeb209d00a0bbf16f5cb             1104 Packages.gz
+ 3f58d79a2375e081b14d7b248682888f              144 Release
 SHA1:
- 2b2a81177a6e2e534599b806c290fbad6235ad75             2532 Packages
- 39d06f434bfc207d8a0bf683ec563b04c8f5c5a6              982 Packages.gz
- c178cc6c7536fd1643d035de3403fc70b3e4f56c              144 Release
+ 355608d1fb56596094afe1b1ffe7476911bf17d7             3803 Packages
+ fc6cdce0d681d79724d4670be35e48ee5005dd9b             1104 Packages.gz
+ 6b1f94056c6a3344923d40a850924e574f4e495c              144 Release
 SHA256:
- 1b1565e013918c38e0ea79a1118c1e53fe9b03270b40bb163bb229fe9ddb87d2             2532 Packages
- 6ca5a7dd67eb1ee0adb1590e5ce9381665f043128a06b67ef06772abeb27e22c              982 Packages.gz
- a733cda11e7b4b8792516bf4e8db8294a08b4cdfc9bee3671057ac89f958ab89              144 Release
+ eceffa8082cc2fe5c2b5d06a6d49719c2f208ce95d33de1c3feb14147b9a16f1             3803 Packages
+ 33ef0f7f828cc2329b35be4c5afcc5adb48588e20be6abded0f7003dbb6d8730             1104 Packages.gz
+ ed0b2fa091131b51c5f24bdfe155ee07b5b52f1ebee824709320059ad065ea32              144 Release
 SHA512:
- 3c8b25093306add0bab529790541e5a5be2c13495ccef669b7b58890b9f74cbae02747f550ae28c30e65a21025f9be1d1f66bcbb1fe78217184f4f353dc7a514             2532 Packages
- cc26da6c4ea7dd162f9e1406275b024f3f3d5cbe91fd9749832665e1759e7bd61cb0c5a3256c4743ea3492da6054fd3d3ae4f9f12677ebb458ab223d540b76b7              982 Packages.gz
- 18707ee730e2b0968c8b8847fa86d3b9d327461056b5d32dd5ed3f27b4c359d32bafa650f09f5d52610d55acb03ebba6e1e4f6ae6bafba9c5497b4f2c1e90e3b              144 Release
+ 12a6c4d47a98c0ec474b25d79d90a2326b1e2b3cba675b8426650853ea7315fee5b95d0d455fe632ee176be67aba28e8ab4cfcb129aaa4c56a41246a3f07011b             3803 Packages
+ 3d6203d8500c89d6fc0e8eb1d2e9ac748742b545a52af8150abab9af3574dfd783d101178eff8452ded35af2547b003da9e8478ae9a368970458b11bbbeea898             1104 Packages.gz
+ 6384bd986e9593f39ca53aee90ff458f86e6cf4657598a78a18d25076fa110cc88530709ec911a9c540c8a4b14f0abc5468aefaabf738dfa4a907a7fb761766b              144 Release
